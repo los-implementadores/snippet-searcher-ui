@@ -14,6 +14,7 @@ export interface SnippetOperations {
 
   updateSnippetById(id: string, updateSnippet: UpdateSnippet): Promise<Snippet>
 
+  /** `page` starts at 0. */
   getUserFriends(name?: string,page?: number,pageSize?: number): Promise<PaginatedUsers>
 
   shareSnippet(snippetId: string,userId: string): Promise<Snippet>
@@ -22,17 +23,21 @@ export interface SnippetOperations {
 
   getLintingRules(): Promise<Rule[]>
 
-  getTestCases(): Promise<TestCase[]>
+  /** Test cases belong to a snippet. */
+  getTestCases(snippetId: string): Promise<TestCase[]>
 
-  formatSnippet(snippet: string): Promise<string>
+  /** `version` is the snippet's language version; without it the default one is used. */
+  formatSnippet(snippet: string, version?: string): Promise<string>
 
-  postTestCase(testCase: Partial<TestCase>): Promise<TestCase>
+  /** Creates the test case, or updates it when it has an `id`. */
+  postTestCase(snippetId: string, testCase: Partial<TestCase>): Promise<TestCase>
 
-  removeTestCase(id: string): Promise<string>
+  removeTestCase(snippetId: string, id: string): Promise<string>
 
   deleteSnippet(id: string): Promise<string>
 
-  testSnippet(testCase: Partial<TestCase>): Promise<TestCaseResult>
+  /** Runs the test case against the saved content of the snippet. */
+  testSnippet(snippetId: string, testCase: Partial<TestCase>): Promise<TestCaseResult>
 
   getFileTypes(): Promise<FileType[]>
 

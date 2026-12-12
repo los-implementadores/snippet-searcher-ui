@@ -1,0 +1,95 @@
+import {ComplianceEnum, PaginatedSnippets, Snippet} from "../snippet.ts";
+import {FileType} from "../../types/FileType.ts";
+import {TestCase} from "../../types/TestCase.ts";
+import {Rule} from "../../types/Rule.ts";
+import {
+  BackendCompliance,
+  BackendLanguage,
+  BackendPage,
+  BackendRule,
+  BackendSnippetDetail,
+  BackendSnippetSummary,
+  BackendTestCase,
+  BackendTestCaseDefinition,
+} from "./backendTypes.ts";
+
+/** Pure translations between the services' bodies and the UI's types. */
+
+const COMPLIANCE: Record<BackendCompliance, ComplianceEnum> = {
+  PENDING: "pending",
+  COMPLIANT: "compliant",
+  NOT_COMPLIANT: "not-compliant",
+}
+
+export const toCompliance = (compliance: BackendCompliance | string | null | undefined): ComplianceEnum =>
+    COMPLIANCE[compliance as BackendCompliance] ?? "failed"
+
+export const extensionOf = (languages: BackendLanguage[], language: string): string =>
+    languages.find(l => l.name === language)?.extension ?? ""
+
+/** A listing row has no content: it stays empty until the detail is opened. */
+export const toSnippet = (
+    snippet: BackendSnippetSummary | BackendSnippetDetail,
+    languages: BackendLanguage[],
+): Snippet => ({
+  id: snippet.id,
+  name: snippet.name,
+  content: "content" in snippet ? snippet.content ?? "" : "",
+  language: snippet.language,
+  extension: extensionOf(languages, snippet.language),
+  compliance: toCompliance(snippet.compliance),
+  author: snippet.ownerId,
+  version: snippet.version,
+  description: snippet.description ?? undefined,
+  lintViolations: "lintViolations" in snippet
+      ? (snippet.lintViolations ?? []).map(v => ({...v, message: v.message ?? undefined}))
+      : undefined,
+})
+
+export const toPaginatedSnippets = (
+    page: BackendPage<BackendSnippetSummary>,
+    languages: BackendLanguage[],
+): PaginatedSnippets => ({
+  page: page.page?.number ?? page.number ?? 0,
+  page_size: page.page?.size ?? page.size ?? page.content.length,
+  count: page.page?.totalElements ?? page.totalElements ?? page.content.length,
+  snippets: page.content.map(s => toSnippet(s, languages)),
+})
+
+export const toFileType = (language: BackendLanguage): FileType => ({
+  language: language.name,
+  extension: language.extension,
+})
+
+/** The newest version the language lists, or the configured default. */
+export const versionFor = (languages: BackendLanguage[], language: string, fallback: string): string => {
+  const versions = languages.find(l => l.name === language)?.versions
+  return versions && versions.length ? versions[versions.length - 1] : fallback
+}
+
+export const toTestCase = (testCase: BackendTestCase): TestCase => ({
+  id: testCase.id,
+  name: testCase.name,
+  input: testCase.inputs ?? [],
+  output: testCase.expectedOutputs ?? [],
+})
+
+export const toTestCaseDefinition = (testCase: Partial<TestCase>): BackendTestCaseDefinition => ({
+  name: testCase.name ?? "",
+  inputs: testCase.input ?? [],
+  expectedOutputs: testCase.output ?? [],
+})
+
+export const toRule = (rule: BackendRule): Rule => ({
+  id: rule.id,
+  name: rule.name ?? rule.id,
+  isActive: rule.isActive,
+  value: rule.value,
+})
+
+/** printscript ignores `name`; `value` only travels when the rule has one. */
+export const toBackendRule = (rule: Rule): BackendRule => {
+  const body: BackendRule = {id: rule.id, isActive: rule.isActive}
+  if (rule.value !== undefined && rule.value !== null) body.value = rule.value
+  return body
+}

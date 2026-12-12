@@ -10,5 +10,12 @@ export default defineConfig(({ mode }) => {
       'process.env.BACKEND_URL': JSON.stringify(env.BACKEND_URL)
     },
     plugins: [react()],
+    // `npm run dev` against a deployed environment: VITE_API_PROXY_TARGET=https://<domain> forwards
+    // /api to that reverse proxy, so the UI keeps calling /api as it does behind nginx.
+    server: env.VITE_API_PROXY_TARGET ? {
+      proxy: {
+        '/api': {target: env.VITE_API_PROXY_TARGET, changeOrigin: true, secure: true},
+      },
+    } : undefined,
   }
 })
