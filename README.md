@@ -78,7 +78,7 @@ The adapter is `src/utils/api/realSnippetOperations.ts` (it implements `SnippetO
 | list, create, get, update, delete snippets | `GET/POST /api/snippets`, `GET/PUT/DELETE /api/snippets/{id}` | snippets |
 | file types | `GET /api/languages` | snippets |
 | test cases | `GET/POST /api/snippets/{id}/tests`, `PUT/DELETE /api/snippets/{id}/tests/{testId}` | snippets |
-| run a test | `GET /api/snippets/{id}` and `POST /api/tests/run` | snippets, printscript |
+| run a saved test (US 9) | `POST /api/snippets/{id}/tests/{testId}/run`, Server-Sent Events | snippets, which runs it in printscript |
 | format | `POST /api/format` | printscript |
 | lint and format rules | `GET/PUT /api/rules/lint`, `GET/PUT /api/rules/format` | printscript |
 | search users | `GET /api/permissions/users?name=&page=&page_size=` (page starts at 0) | permissions |

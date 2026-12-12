@@ -20,8 +20,7 @@ import {
   BackendSnippetDetail,
   BackendSnippetSummary,
   BackendTestCase,
-  BackendTestRunRequest,
-  BackendTestRunResponse,
+  BackendTestRunResult,
   BackendUpdateSnippet,
   BackendUsersPage,
 } from "./backendTypes.ts";
@@ -53,7 +52,7 @@ export type RealSnippetOperationsOptions = {
  * | Prefix | Service |
  * |---|---|
  * | `/snippets`, `/languages` | snippets |
- * | `/rules`, `/format`, `/tests` | printscript |
+ * | `/rules`, `/format` | printscript |
  * | `/permissions` (`/users`, `/shares`) | permissions |
  *
  * Every request carries `Authorization: Bearer <Auth0 access token>`. Failures are thrown as
@@ -61,11 +60,15 @@ export type RealSnippetOperationsOptions = {
  */
 export class RealSnippetOperations implements SnippetOperations {
   private readonly http: AxiosInstance
+  private readonly baseUrl: string
+  private readonly getToken: TokenProvider
   private readonly defaultLanguageVersion: string
   private languages?: Promise<BackendLanguage[]>
 
   constructor({baseUrl, getToken, defaultLanguageVersion}: RealSnippetOperationsOptions) {
     this.defaultLanguageVersion = defaultLanguageVersion
+    this.baseUrl = baseUrl
+    this.getToken = getToken
     this.http = axios.create({baseURL: baseUrl, headers: {Accept: "application/json"}})
     this.http.interceptors.request.use(async request => {
       request.headers.set("Authorization", `Bearer ${await getToken()}`)
@@ -143,20 +146,26 @@ export class RealSnippetOperations implements SnippetOperations {
   }
 
   /**
-   * printscript's `POST /tests/run` needs the code and its version, so the snippet is read first:
-   * the test runs against what is saved, not against unsaved changes in the editor.
+   * snippets runs the saved test against the saved snippet (`POST /snippets/{id}/tests/{testId}/run`,
+   * US 9) and answers Server-Sent Events: `output` per printed line, then `finished` with the result,
+   * or `error`. The browser's EventSource can't POST nor send `Authorization`, so it is read with
+   * fetch. A test must be saved before it can run: the endpoint takes its id.
    */
   async testSnippet(snippetId: string, testCase: Partial<TestCase>): Promise<TestCaseResult> {
-    const snippet = await this.fetchSnippet(snippetId)
-    if (!snippet) throw new ApiError("The snippet no longer exists", 404)
-    const body: BackendTestRunRequest = {
-      content: snippet.content,
-      version: snippet.version,
-      inputs: testCase.input ?? [],
-      expectedOutputs: testCase.output ?? [],
+    if (!testCase.id) throw new ApiError("Save the test before running it")
+    const url = `${this.baseUrl}${this.testsPath(snippetId)}/${encodeURIComponent(testCase.id)}/run`
+    let response: Response
+    try {
+      response = await fetch(url, {
+        method: "POST",
+        headers: {Accept: "text/event-stream", Authorization: `Bearer ${await this.getToken()}`},
+      })
+    } catch (error) {
+      throw new ApiError(`Network error: ${error instanceof Error ? error.message : String(error)}`)
     }
-    const {data} = await this.http.post<BackendTestRunResponse>("/tests/run", body)
-    return data.result === "success" ? "success" : "fail"
+    if (!response.ok) throw await problemError(response)
+    const result = await readTestRun(response)
+    return result.result === "success" ? "success" : "fail"
   }
 
   // --- printscript: format and rules ---------------------------------------------------------------
@@ -240,4 +249,52 @@ export class RealSnippetOperations implements SnippetOperations {
   private testsPath(snippetId: string) {
     return `/snippets/${encodeURIComponent(snippetId)}/tests`
   }
+}
+
+/** An RFC 7807 error answered before the stream opens (404 no access, 409 another run going...). */
+const problemError = async (response: Response): Promise<ApiError> => {
+  let detail: string | undefined
+  try {
+    const body = await response.json() as { detail?: string; title?: string }
+    detail = body.detail || body.title
+  } catch {
+    detail = undefined
+  }
+  return new ApiError(detail || `Request failed (${response.status})`, response.status)
+}
+
+/** Reads the SSE stream of a test run until `finished` (or `error`). */
+export const readTestRun = async (response: Response): Promise<BackendTestRunResult> => {
+  if (!response.body) throw new ApiError("The test run sent no response")
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
+  let buffer = ""
+  for (;;) {
+    const {value, done} = await reader.read()
+    buffer = (buffer + (value ?? "")).replace(/\r\n?/g, "\n")
+    let end: number
+    while ((end = buffer.indexOf("\n\n")) >= 0) {
+      const event = parseSseEvent(buffer.slice(0, end))
+      buffer = buffer.slice(end + 2)
+      if (event.name === "finished") {
+        await reader.cancel()
+        return JSON.parse(event.data) as BackendTestRunResult
+      }
+      if (event.name === "error") {
+        await reader.cancel()
+        const body = JSON.parse(event.data) as { detail?: string }
+        throw new ApiError(body.detail || "The test could not be run", 502)
+      }
+    }
+    if (done) throw new ApiError("The test run ended without a result")
+  }
+}
+
+const parseSseEvent = (block: string) => {
+  let name = "message"
+  const data: string[] = []
+  for (const line of block.split("\n")) {
+    if (line.startsWith("event:")) name = line.slice(6).trim()
+    else if (line.startsWith("data:")) data.push(line.slice(5).replace(/^ /, ""))
+  }
+  return {name, data: data.join("\n")}
 }

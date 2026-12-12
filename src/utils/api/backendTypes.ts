@@ -80,15 +80,8 @@ export type BackendTestCaseDefinition = {
   expectedOutputs: string[]
 }
 
-/** printscript: POST /tests/run. */
-export type BackendTestRunRequest = {
-  content: string
-  version: string
-  inputs: string[]
-  expectedOutputs: string[]
-}
-
-export type BackendTestRunResponse = {
+/** snippets: `finished` event of POST /snippets/{id}/tests/{testId}/run (SSE, US 9). */
+export type BackendTestRunResult = {
   result: "success" | "fail"
   outputs: string[]
   error?: string | null

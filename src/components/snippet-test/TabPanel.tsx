@@ -3,6 +3,7 @@ import {TestCase} from "../../types/TestCase.ts";
 import {Autocomplete, Box, Button, Chip, TextField, Typography} from "@mui/material";
 import {BugReport, Delete, Save} from "@mui/icons-material";
 import {useTestSnippet} from "../../utils/queries.tsx";
+import {useSnackbarContext} from "../../contexts/snackbarContext.tsx";
 
 type TabPanelProps = {
     snippetId: string;
@@ -16,7 +17,8 @@ type TabPanelProps = {
 export const TabPanel = ({snippetId, value, index, test: initialTest, setTestCase, removeTestCase}: TabPanelProps) => {
     const [testData, setTestData] = useState<Partial<TestCase> | undefined>(initialTest);
 
-    const {mutateAsync: testSnippet, data} = useTestSnippet(snippetId);
+    const {mutate: testSnippet, data} = useTestSnippet(snippetId);
+    const {createSnackbar} = useSnackbarContext();
 
 
     return (
@@ -89,7 +91,7 @@ export const TabPanel = ({snippetId, value, index, test: initialTest, setTestCas
                         <Button disabled={!testData?.name} onClick={() => setTestCase(testData ?? {})} variant={"outlined"} startIcon={<Save/>}>
                             Save
                         </Button>
-                        <Button onClick={() => testSnippet(testData ?? {})} variant={"contained"} startIcon={<BugReport/>}
+                        <Button onClick={() => testSnippet(testData ?? {}, {onError: (error) => createSnackbar('error', error.message)})} variant={"contained"} startIcon={<BugReport/>}
                                 disableElevation>
                             Test
                         </Button>
