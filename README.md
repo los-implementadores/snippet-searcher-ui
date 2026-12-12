@@ -83,6 +83,13 @@ The adapter is `src/utils/api/realSnippetOperations.ts` (it implements `SnippetO
 | lint and format rules | `GET/PUT /api/rules/lint`, `GET/PUT /api/rules/format` | printscript |
 | search users | `GET /api/permissions/users?name=&page=&page_size=` (page starts at 0) | permissions |
 | share | `POST /api/permissions/shares`, then `GET /api/snippets/{id}` | permissions, snippets |
+| run a snippet, typing its inputs (US 10) | WebSocket `/api/snippets/{id}/run` (`src/utils/api/interactiveRun.ts`) | snippets, which runs it in printscript |
+
+The interactive run (Run button in the snippet's detail) runs the **saved** version. A browser cannot
+send `Authorization` when opening a WebSocket, so the token goes in the first message
+(`{"type": "auth", "token": ...}`); then the snippet's output arrives line by line and the input box
+turns on when it asks for an input. Closing the detail or pressing Stop closes the socket, which
+stops the run. The protocol is in the snippets service's README.
 
 Every request carries the Auth0 access token (`Authorization: Bearer ...`). Every page requires
 login. Create a `.env.local` from [`.env.example`](.env.example):
@@ -96,7 +103,7 @@ VITE_AUTH0_AUDIENCE=<identifier of the Auth0 API, the services' AUTH_AUDIENCE>
 Without `VITE_AUTH0_AUDIENCE` Auth0 hands out an opaque token and every service answers 401.
 
 To run `npm run dev` against a deployed environment, set
-`VITE_API_PROXY_TARGET=https://<domain>`: the dev server forwards `/api` there. To work without
+`VITE_API_PROXY_TARGET=https://<domain>`: the dev server forwards `/api` there, WebSockets included. To work without
 backend or login, set `VITE_USE_MOCKS=true` (in-memory fake operations).
 
 If you get 401 loop when getting token:
