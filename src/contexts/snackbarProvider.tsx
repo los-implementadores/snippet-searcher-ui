@@ -30,7 +30,7 @@ export const SnackbarProvider = ({children}: { children: ReactNode }) => {
                       onClose={() => handleDeleteSnackbar(snackbar)}
                       severity={snackbar.severity}
                       variant="filled"
-                      sx={{width: '100%'}}
+                      sx={{width: '100%', whiteSpace: 'pre-line'}}
                   >
                     {snackbar.text}
                   </Alert>

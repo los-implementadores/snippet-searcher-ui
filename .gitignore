@@ -25,4 +25,4 @@ dist-ssr
 
 .env*
 next-env.d.ts
-.next
+.next!.env.example
