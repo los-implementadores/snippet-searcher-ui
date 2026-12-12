@@ -1,7 +1,9 @@
 name: CI/CD
 
 # A PR to dev or main is verified: lint and build (TypeScript + Vite). A push to dev or main is
-# verified too. Publishing the image to GHCR comes later (#2).
+# verified and its image is published to GHCR: dev -> :dev, main -> :prod, plus an immutable
+# :<env>-<sha> tag to roll back to. Each image is compiled with the VITE_* variables of its GitHub
+# environment, because Vite bakes them into the JS.
 on:
   push:
     branches: [dev, main]
@@ -10,7 +12,8 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  # A new push to a PR cancels the old run. A push to dev or main never does.
+  # A new push to a PR cancels the old run. A push to dev or main never does, so a publish is never
+  # cut in half.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -43,3 +46,73 @@ jobs:
 
       - name: Build
         run: npm run build
+
+  publish:
+    name: Publish image
+    needs: verify
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    # dev -> environment dev, main -> environment prod. Its variables (Settings > Environments) are
+    # the VITE_* values of that build. They are variables, not secrets: they end up in the public JS.
+    environment: ${{ github.ref_name == 'main' && 'prod' || 'dev' }}
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Image tags for the branch
+        id: image
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          case "$GITHUB_REF_NAME" in
+            main) environment=prod ;;
+            dev) environment=dev ;;
+            *) echo "::error::No environment for branch $GITHUB_REF_NAME"; exit 1 ;;
+          esac
+          echo "tags=$image:$environment,$image:$environment-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - name: Check the environment variables
+        # Vite embeds these values at build time: publishing without them breaks login.
+        env:
+          VITE_AUTH0_DOMAIN: ${{ vars.VITE_AUTH0_DOMAIN }}
+          VITE_AUTH0_CLIENT_ID: ${{ vars.VITE_AUTH0_CLIENT_ID }}
+          VITE_AUTH0_AUDIENCE: ${{ vars.VITE_AUTH0_AUDIENCE }}
+        run: |
+          missing=0
+          for name in VITE_AUTH0_DOMAIN VITE_AUTH0_CLIENT_ID VITE_AUTH0_AUDIENCE; do
+            if [ -z "${!name}" ]; then
+              echo "::error::$name is not set in the environment of this branch"
+              missing=1
+            fi
+          done
+          exit "$missing"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          # The VMs are amd64.
+          platforms: linux/amd64
+          tags: ${{ steps.image.outputs.tags }}
+          build-args: |
+            VITE_AUTH0_DOMAIN=${{ vars.VITE_AUTH0_DOMAIN }}
+            VITE_AUTH0_CLIENT_ID=${{ vars.VITE_AUTH0_CLIENT_ID }}
+            VITE_AUTH0_AUDIENCE=${{ vars.VITE_AUTH0_AUDIENCE }}
+            VITE_BACKEND_URL=${{ vars.VITE_BACKEND_URL || '/api' }}
+          # One cache per environment: the npm layer is shared, the build layer depends on the args.
+          cache-from: type=gha,scope=${{ github.ref_name }}
+          cache-to: type=gha,mode=max,scope=${{ github.ref_name }}

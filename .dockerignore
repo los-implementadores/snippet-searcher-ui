@@ -1,0 +1,13 @@
+node_modules
+dist
+.git
+.github
+.claude
+cypress
+cypress.config.ts
+.env*
+!.env.example
+*.log
+Dockerfile
+.dockerignore
+README.md
