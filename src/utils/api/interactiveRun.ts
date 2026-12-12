@@ -74,7 +74,12 @@ export const startInteractiveRun = (
     }
   }
   socket.onmessage = (event) => {
-    const message = JSON.parse(event.data) as ServerMessage
+    let message: ServerMessage
+    try {
+      message = JSON.parse(event.data) as ServerMessage
+    } catch {
+      return
+    }
     switch (message.type) {
       case "output":
         handlers.onOutput(message.line)
@@ -90,7 +95,7 @@ export const startInteractiveRun = (
   }
   socket.onclose = (event) => {
     if (!finished && !closedByUs) {
-      handlers.onFailed(CLOSE_REASONS[event.code] ?? event.reason ?? "The connection was lost")
+      handlers.onFailed(CLOSE_REASONS[event.code] ?? (event.reason || "The connection was lost"))
     }
   }
 
