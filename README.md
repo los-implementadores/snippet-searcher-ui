@@ -47,6 +47,18 @@ To use this UI in production you should use an optimized and static version, thi
 npm run build
 ```
 
+## Lint
+
+```bash
+npm run lint
+```
+
+It fails on any error or warning (`--max-warnings 0`).
+
+## CI
+
+`.github/workflows/ci-cd.yml` runs on every PR and push to `dev` and `main`. The `Lint & Build` job runs `npm ci`, `npm run lint` and `npm run build`. The ruleset of `main` and `dev` requires this check by name, so a PR that fails lint or build can't be merged. Run `npm run lint && npm run build` before pushing.
+
 ## Cypress
 
 To start cypress, make sure that the UI is running and enter: 
