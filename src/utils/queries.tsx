@@ -6,24 +6,35 @@ import {FakeSnippetOperations} from "./mock/fakeSnippetOperations.ts";
 import {TestCase} from "../types/TestCase.ts";
 import {FileType} from "../types/FileType.ts";
 import {Rule} from "../types/Rule.ts";
-// import {useAuth0} from "@auth0/auth0-react";
-// import {useEffect} from "react";
+import {useAuth0} from "@auth0/auth0-react";
+import {RealSnippetOperations, TokenProvider} from "./api/realSnippetOperations.ts";
+import {config} from "../config.ts";
 
+// One adapter per token provider (Auth0 keeps getAccessTokenSilently stable), so every hook shares
+// the same instance and its cache of languages.
+const realOperations = new WeakMap<TokenProvider, SnippetOperations>()
+let fakeOperations: SnippetOperations | undefined
 
-export const useSnippetsOperations = () => {
-  // const {getAccessTokenSilently} = useAuth0()
-  //
-  // useEffect(() => {
-  //     getAccessTokenSilently()
-  //         .then(token => {
-  //             console.log(token)
-  //         })
-  //         .catch(error => console.error(error));
-  // });
+const operationsFor = (getToken: TokenProvider): SnippetOperations => {
+  if (config.useMocks) {
+    fakeOperations ??= new FakeSnippetOperations()
+    return fakeOperations
+  }
+  let operations = realOperations.get(getToken)
+  if (!operations) {
+    operations = new RealSnippetOperations({
+      baseUrl: config.backendUrl,
+      getToken,
+      defaultLanguageVersion: config.defaultLanguageVersion,
+    })
+    realOperations.set(getToken, operations)
+  }
+  return operations
+}
 
-  const snippetOperations: SnippetOperations = new FakeSnippetOperations(/* getAccessTokenSilently */); // TODO: Replace with your implementation
-
-  return snippetOperations
+export const useSnippetsOperations = (): SnippetOperations => {
+  const {getAccessTokenSilently} = useAuth0()
+  return operationsFor(getAccessTokenSilently as TokenProvider)
 }
 
 export const useGetSnippets = (page: number = 0, pageSize: number = 10, snippetName?: string) => {
@@ -74,28 +85,31 @@ export const useShareSnippet = () => {
 };
 
 
-export const useGetTestCases = () => {
+export const useGetTestCases = (snippetId: string) => {
   const snippetOperations = useSnippetsOperations()
 
-  return useQuery<TestCase[] | undefined, Error>(['testCases'], () => snippetOperations.getTestCases(), {});
+  return useQuery<TestCase[] | undefined, Error>(['testCases', snippetId], () => snippetOperations.getTestCases(snippetId), {
+    enabled: !!snippetId,
+  });
 };
 
 
-export const usePostTestCase = () => {
+export const usePostTestCase = (snippetId: string, {onSuccess}: {onSuccess?: () => void} = {}) => {
   const snippetOperations = useSnippetsOperations()
 
   return useMutation<TestCase, Error, Partial<TestCase>>(
-      (tc) => snippetOperations.postTestCase(tc)
+      (tc) => snippetOperations.postTestCase(snippetId, tc),
+      {onSuccess}
   );
 };
 
 
-export const useRemoveTestCase = ({onSuccess}: {onSuccess: () => void}) => {
+export const useRemoveTestCase = (snippetId: string, {onSuccess}: {onSuccess: () => void}) => {
   const snippetOperations = useSnippetsOperations()
 
   return useMutation<string, Error, string>(
-      ['removeTestCase'],
-      (id) => snippetOperations.removeTestCase(id),
+      ['removeTestCase', snippetId],
+      (id) => snippetOperations.removeTestCase(snippetId, id),
       {
         onSuccess,
       }
@@ -104,11 +118,11 @@ export const useRemoveTestCase = ({onSuccess}: {onSuccess: () => void}) => {
 
 export type TestCaseResult = "success" | "fail"
 
-export const useTestSnippet = () => {
+export const useTestSnippet = (snippetId: string) => {
   const snippetOperations = useSnippetsOperations()
 
   return useMutation<TestCaseResult, Error, Partial<TestCase>>(
-      (tc) => snippetOperations.testSnippet(tc)
+      (tc) => snippetOperations.testSnippet(snippetId, tc)
   )
 }
 
@@ -149,8 +163,8 @@ export const useModifyLintingRules = ({onSuccess}: {onSuccess: () => void}) => {
 export const useFormatSnippet = () => {
   const snippetOperations = useSnippetsOperations()
 
-  return useMutation<string, Error, string>(
-      snippetContent => snippetOperations.formatSnippet(snippetContent)
+  return useMutation<string, Error, { content: string; version?: string }>(
+      ({content, version}) => snippetOperations.formatSnippet(content, version)
   );
 }
 

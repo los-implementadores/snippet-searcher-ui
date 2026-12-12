@@ -75,16 +75,20 @@ jobs:
           echo "tags=$image:$environment,$image:$environment-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
 
       - name: Check the environment variables
-        # An image without the Auth0 values builds fine but can't log in, so it warns instead of
-        # failing: the variables can be set after the first publish.
+        # Vite embeds these values at build time: publishing without them breaks login.
         env:
           VITE_AUTH0_DOMAIN: ${{ vars.VITE_AUTH0_DOMAIN }}
           VITE_AUTH0_CLIENT_ID: ${{ vars.VITE_AUTH0_CLIENT_ID }}
           VITE_AUTH0_AUDIENCE: ${{ vars.VITE_AUTH0_AUDIENCE }}
         run: |
+          missing=0
           for name in VITE_AUTH0_DOMAIN VITE_AUTH0_CLIENT_ID VITE_AUTH0_AUDIENCE; do
-            [ -n "${!name}" ] || echo "::warning::$name is not set in the environment of this branch"
+            if [ -z "${!name}" ]; then
+              echo "::error::$name is not set in the environment of this branch"
+              missing=1
+            fi
           done
+          exit "$missing"
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -108,7 +112,7 @@ jobs:
             VITE_AUTH0_DOMAIN=${{ vars.VITE_AUTH0_DOMAIN }}
             VITE_AUTH0_CLIENT_ID=${{ vars.VITE_AUTH0_CLIENT_ID }}
             VITE_AUTH0_AUDIENCE=${{ vars.VITE_AUTH0_AUDIENCE }}
-            VITE_API_URL=${{ vars.VITE_API_URL || '/api' }}
+            VITE_BACKEND_URL=${{ vars.VITE_BACKEND_URL || '/api' }}
           # One cache per environment: the npm layer is shared, the build layer depends on the args.
           cache-from: type=gha,scope=${{ github.ref_name }}
           cache-to: type=gha,mode=max,scope=${{ github.ref_name }}

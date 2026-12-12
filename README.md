@@ -75,10 +75,10 @@ Vite bakes the `VITE_*` variables into the JS when it compiles. There is no runt
 | `VITE_AUTH0_DOMAIN` | Auth0 tenant domain, without `https://` |
 | `VITE_AUTH0_CLIENT_ID` | Client ID of the Auth0 SPA application |
 | `VITE_AUTH0_AUDIENCE` | Identifier of the Auth0 API. It must match `AUTH_AUDIENCE` of the services |
-| `VITE_API_URL` | Base path of the API (default `/api`) |
+| `VITE_BACKEND_URL` | Base path of the API (default `/api`) |
 
 - **Local:** copy `.env.example` to `.env.local` and fill it in.
-- **CI:** set them as *variables* (not secrets) of the `dev` and `prod` environments, in Settings > Environments. If an Auth0 value is missing, the publish job warns and still builds.
+- **CI:** set them as *variables* (not secrets) of the `dev` and `prod` environments, in Settings > Environments. The publish job fails if an Auth0 value is missing, so it cannot publish an image that cannot log in.
 
 ## Docker
 
@@ -88,10 +88,10 @@ docker build -t snippet-searcher-ui \
   --build-arg VITE_AUTH0_CLIENT_ID=... \
   --build-arg VITE_AUTH0_AUDIENCE=... \
   .
-docker run --rm -p 8080:8080 snippet-searcher-ui
+docker run --rm -p 8080:80 snippet-searcher-ui
 ```
 
-The image is nginx (non-root, port 8080) serving `dist/`:
+The image is nginx (port 80) serving `dist/`:
 - Any route that is not a file gets `index.html` (SPA fallback), so a reload on `/rules` works.
 - `/assets/*` is cached for a year (the file names have a hash). `index.html` is never cached.
 - `/healthz` answers 200, for the Swarm healthcheck.
@@ -105,16 +105,44 @@ To start cypress, make sure that the UI is running and enter:
 npm run cypress
 ```
 
-## Enable Auth0
+## Backend and Auth0
 
-This application uses https://www.npmjs.com/package/@auth0/auth0-react library for Auth0 integration, to enable it you need to change:
-* Uncomment autologin in [App.tsx](src/App.tsx)
-* Uncomment token retrieval for operations [queries.tsx](src/utils/queries.tsx) 
-* Create a `.env` file with the required env vars:
+The UI talks to the services through the reverse proxy of
+[snippet-searcher-infra](https://github.com/los-implementadores/snippet-searcher-infra), under `/api`.
+The adapter is `src/utils/api/realSnippetOperations.ts` (it implements `SnippetOperations`):
+
+| UI operation | Request | Service |
+|---|---|---|
+| list, create, get, update, delete snippets | `GET/POST /api/snippets`, `GET/PUT/DELETE /api/snippets/{id}` | snippets |
+| file types | `GET /api/languages` | snippets |
+| test cases | `GET/POST /api/snippets/{id}/tests`, `PUT/DELETE /api/snippets/{id}/tests/{testId}` | snippets |
+| run a saved test (US 9) | `POST /api/snippets/{id}/tests/{testId}/run`, Server-Sent Events | snippets, which runs it in printscript |
+| format | `POST /api/format` | printscript |
+| lint and format rules | `GET/PUT /api/rules/lint`, `GET/PUT /api/rules/format` | printscript |
+| search users | `GET /api/permissions/users?name=&page=&page_size=` (page starts at 0) | permissions |
+| share | `POST /api/permissions/shares`, then `GET /api/snippets/{id}` | permissions, snippets |
+| run a snippet, typing its inputs (US 10) | WebSocket `/api/snippets/{id}/run` (`src/utils/api/interactiveRun.ts`) | snippets, which runs it in printscript |
+
+The interactive run (Run button in the snippet's detail) runs the **saved** version. A browser cannot
+send `Authorization` when opening a WebSocket, so the token goes in the first message
+(`{"type": "auth", "token": ...}`); then the snippet's output arrives line by line and the input box
+turns on when it asks for an input. Closing the detail or pressing Stop closes the socket, which
+stops the run. The protocol is in the snippets service's README.
+
+Every request carries the Auth0 access token (`Authorization: Bearer ...`). Every page requires
+login. Create a `.env.local` from [`.env.example`](.env.example):
+
 ```
 VITE_AUTH0_DOMAIN=<domain>
 VITE_AUTH0_CLIENT_ID=<client_id>
+VITE_AUTH0_AUDIENCE=<identifier of the Auth0 API, the services' AUTH_AUDIENCE>
 ```
+
+Without `VITE_AUTH0_AUDIENCE` Auth0 hands out an opaque token and every service answers 401.
+
+To run `npm run dev` against a deployed environment, set
+`VITE_API_PROXY_TARGET=https://<domain>`: the dev server forwards `/api` there, WebSockets included. To work without
+backend or login, set `VITE_USE_MOCKS=true` (in-memory fake operations).
 
 If you get 401 loop when getting token:
 * Change application type in Auth0 to "Regular Web Application"
@@ -134,8 +162,8 @@ If you get 401 loop when getting token:
 
 ## Tasks
 
-- [ ] Integrate Auth0 UI and private routes
-- [ ] Integrate your endpoints to the UI (Create custom "SnippetOperations")
-- [ ] Dockerize
-- [ ] CI/CD
+- [x] Integrate Auth0 UI and private routes
+- [x] Integrate your endpoints to the UI (Create custom "SnippetOperations")
+- [x] Dockerize
+- [x] CI and image publication (deployment is managed by infra)
 - [ ] Sockets*

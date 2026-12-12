@@ -28,6 +28,18 @@ export type Snippet = CreateSnippet & {
 type SnippetStatus = {
   compliance: ComplianceEnum;
   author: string;
+  /** Language version the snippet is written in (e.g. PrintScript "1.1"). */
+  version?: string;
+  description?: string;
+  /** Lint rules the stored content breaks. */
+  lintViolations?: SnippetViolation[];
+}
+
+export type SnippetViolation = {
+  rule: string;
+  message?: string;
+  line: number;
+  column: number;
 }
 export type PaginatedSnippets = Pagination & {
   snippets: Snippet[]
