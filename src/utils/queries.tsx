@@ -118,11 +118,24 @@ export const useRemoveTestCase = (snippetId: string, {onSuccess}: {onSuccess: ()
 
 export type TestCaseResult = "success" | "fail"
 
+/** How a test run ended: what the snippet printed and, if it stopped early, why. */
+export type TestRunResult = {
+  result: TestCaseResult
+  outputs: string[]
+  error?: string
+}
+
+export type RunTestCase = {
+  testCase: Partial<TestCase>
+  /** Called with each line the snippet prints, as it prints it. */
+  onOutput?: (line: string) => void
+}
+
 export const useTestSnippet = (snippetId: string) => {
   const snippetOperations = useSnippetsOperations()
 
-  return useMutation<TestCaseResult, Error, Partial<TestCase>>(
-      (tc) => snippetOperations.testSnippet(snippetId, tc)
+  return useMutation<TestRunResult, Error, RunTestCase>(
+      ({testCase, onOutput}) => snippetOperations.testSnippet(snippetId, testCase, onOutput)
   )
 }
 
