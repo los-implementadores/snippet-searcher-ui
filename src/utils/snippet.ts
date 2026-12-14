@@ -41,6 +41,12 @@ export type SnippetViolation = {
   line: number;
   column: number;
 }
+/** A snippet ready to save to disk. `fileName` already carries the language's extension. */
+export type SnippetFile = {
+  fileName: string
+  content: string
+}
+
 export type PaginatedSnippets = Pagination & {
   snippets: Snippet[]
 }

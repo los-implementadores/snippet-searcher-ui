@@ -1,7 +1,7 @@
 import axios, {AxiosInstance} from "axios";
 import autoBind from "auto-bind";
 import {SnippetOperations} from "../snippetOperations.ts";
-import {CreateSnippet, PaginatedSnippets, Snippet, UpdateSnippet} from "../snippet.ts";
+import {CreateSnippet, PaginatedSnippets, Snippet, SnippetFile, UpdateSnippet} from "../snippet.ts";
 import {PaginatedUsers} from "../users.ts";
 import {TestCase} from "../../types/TestCase.ts";
 import {TestRunResult} from "../queries.tsx";
@@ -119,6 +119,26 @@ export class RealSnippetOperations implements SnippetOperations {
   async deleteSnippet(id: string): Promise<string> {
     await this.http.delete(`/snippets/${encodeURIComponent(id)}`)
     return id
+  }
+
+  /**
+   * `GET /snippets/{id}/download[?formatted=true]` answers the file as `text/plain`, named by
+   * `Content-Disposition`. It is read as text so a snippet that looks like JSON stays as it is; an
+   * error is still a problem (409 while the formatted version is not ready), parsed for its detail.
+   */
+  async downloadSnippet(id: string, formatted: boolean): Promise<SnippetFile> {
+    const response = await this.http.get<string>(`/snippets/${encodeURIComponent(id)}/download`, {
+      params: formatted ? {formatted: true} : {},
+      headers: {Accept: "text/plain, application/problem+json"},
+      responseType: "text",
+      transformResponse: (data, headers) =>
+          typeof data === "string" && String(headers["content-type"] ?? "").includes("json") ? parseJson(data) : data,
+    })
+    const fileName = fileNameFrom(response.headers["content-disposition"])
+    if (fileName) return {fileName, content: response.data}
+    // The header is missing when a proxy or CORS hides it: name it after the snippet, as snippets does.
+    const snippet = await this.getSnippetById(id)
+    return {fileName: snippet ? `${snippet.name}.${snippet.extension}` : `snippet-${id}`, content: response.data}
   }
 
   async getFileTypes(): Promise<FileType[]> {
@@ -254,6 +274,30 @@ export class RealSnippetOperations implements SnippetOperations {
   private testsPath(snippetId: string) {
     return `/snippets/${encodeURIComponent(snippetId)}/tests`
   }
+}
+
+const parseJson = (data: string): unknown => {
+  try {
+    return JSON.parse(data)
+  } catch {
+    return data
+  }
+}
+
+/** The file name of `Content-Disposition: attachment; filename="a.ps"` (or `filename*=UTF-8''a.ps`). */
+export const fileNameFrom = (header: unknown): string | undefined => {
+  if (typeof header !== "string") return undefined
+  const encoded = /filename\*\s*=\s*(?:UTF-8|utf-8)''([^;]+)/.exec(header)
+  if (encoded) {
+    try {
+      return decodeURIComponent(encoded[1].trim().replace(/^"|"$/g, ""))
+    } catch {
+      // fall back to the plain filename
+    }
+  }
+  const plain = /filename\s*=\s*("([^"]*)"|[^;]+)/.exec(header)
+  const name = plain && (plain[2] ?? plain[1]).trim()
+  return name || undefined
 }
 
 /** An RFC 7807 error answered before the stream opens (404 no access, 409 another run going...). */
