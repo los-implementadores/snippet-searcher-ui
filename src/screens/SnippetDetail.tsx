@@ -4,17 +4,17 @@ import {highlight, languages} from "prismjs";
 import "prismjs/components/prism-clike";
 import "prismjs/components/prism-javascript";
 import "prismjs/themes/prism-okaidia.css";
-import {Alert, Box, CircularProgress, IconButton, Tooltip, Typography} from "@mui/material";
+import {Alert, Box, CircularProgress, IconButton, ListItemText, Menu, MenuItem, Tooltip, Typography} from "@mui/material";
 import CloseIcon from '@mui/icons-material/Close';
 import {
   useUpdateSnippetById
 } from "../utils/queries.tsx";
-import {useFormatSnippet, useGetSnippetById, useShareSnippet} from "../utils/queries.tsx";
+import {useDownloadSnippet, useFormatSnippet, useGetSnippetById, useShareSnippet} from "../utils/queries.tsx";
 import {Bòx} from "../components/snippet-table/SnippetBox.tsx";
 import {BugReport, Delete, Download, PlayArrow, Save, Share, StopRounded} from "@mui/icons-material";
 import {ShareSnippetModal} from "../components/snippet-detail/ShareSnippetModal.tsx";
 import {TestSnippetModal} from "../components/snippet-test/TestSnippetModal.tsx";
-import {Snippet} from "../utils/snippet.ts";
+import {Snippet, SnippetFile} from "../utils/snippet.ts";
 import {SnippetExecution} from "./SnippetExecution.tsx";
 import ReadMoreIcon from '@mui/icons-material/ReadMore';
 import {queryClient} from "../App.tsx";
@@ -26,26 +26,55 @@ type SnippetDetailProps = {
   handleCloseModal: () => void;
 }
 
+/** Saves a file through a temporary link: the browser's own download, with the given name. */
+const saveFile = ({fileName, content}: SnippetFile) => {
+  const url = URL.createObjectURL(new Blob([content], {type: 'text/plain;charset=utf-8'}))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = fileName
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 0)
+}
+
+/**
+ * Downloads the saved snippet from snippets (US 13), as it was written or in its formatted
+ * version. Unsaved changes in the editor are not part of it.
+ */
 const DownloadButton = ({snippet}: { snippet?: Snippet }) => {
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null)
+  const {mutate: downloadSnippet, isLoading} = useDownloadSnippet()
+  const {createSnackbar} = useSnackbarContext()
   if (!snippet) return null;
-  const file = new Blob([snippet.content], {type: 'text/plain'});
+
+  const download = (formatted: boolean) => {
+    setAnchor(null)
+    downloadSnippet({id: snippet.id, formatted}, {
+      onSuccess: saveFile,
+      onError: (error) => createSnackbar('error', error.message),
+    })
+  }
 
   return (
-    <Tooltip title={"Download"}>
-      <IconButton sx={{
-        cursor: "pointer"
-      }}>
-        <a download={`${snippet.name}.${snippet.extension}`} target="_blank"
-           rel="noreferrer" href={URL.createObjectURL(file)} style={{
-          textDecoration: "none",
-          color: "inherit",
-          display: 'flex',
-          alignItems: 'center',
-        }}>
-          <Download/>
-        </a>
-      </IconButton>
-    </Tooltip>
+      <>
+        <Tooltip title={"Download (the saved version)"}>
+          <span>
+            <IconButton onClick={(event) => setAnchor(event.currentTarget)} disabled={isLoading}
+                        aria-controls={anchor ? 'download-menu' : undefined} aria-haspopup="true">
+              {isLoading ? <CircularProgress size={24}/> : <Download/>}
+            </IconButton>
+          </span>
+        </Tooltip>
+        <Menu id="download-menu" anchorEl={anchor} open={!!anchor} onClose={() => setAnchor(null)}>
+          <MenuItem onClick={() => download(false)}>
+            <ListItemText primary="Original" secondary="As it was written"/>
+          </MenuItem>
+          <MenuItem onClick={() => download(true)}>
+            <ListItemText primary="Formatted" secondary="With the format rules applied"/>
+          </MenuItem>
+        </Menu>
+      </>
   )
 }
 

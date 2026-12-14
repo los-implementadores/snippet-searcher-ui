@@ -1,6 +1,6 @@
 import {SnippetOperations} from '../snippetOperations'
 import {FakeSnippetStore} from './fakeSnippetStore'
-import {CreateSnippet, PaginatedSnippets, Snippet, UpdateSnippet} from '../snippet'
+import {CreateSnippet, PaginatedSnippets, Snippet, SnippetFile, UpdateSnippet} from '../snippet'
 import autoBind from 'auto-bind'
 import {PaginatedUsers} from "../users.ts";
 import {TestCase} from "../../types/TestCase.ts";
@@ -125,6 +125,17 @@ export class FakeSnippetOperations implements SnippetOperations {
   modifyLintingRule(newRules: Rule[]): Promise<Rule[]> {
     return new Promise(resolve => {
       setTimeout(() => resolve(this.fakeStore.modifyLintingRule(newRules)), DELAY)
+    })
+  }
+
+  downloadSnippet(id: string, formatted: boolean): Promise<SnippetFile> {
+    return new Promise((resolve, reject) => {
+      setTimeout(() => {
+        const snippet = this.fakeStore.getSnippetById(id)
+        if (!snippet) return reject(new Error("Snippet not found"))
+        const content = formatted ? this.fakeStore.formatSnippet(snippet.content) : snippet.content
+        resolve({fileName: `${snippet.name}.${snippet.extension}`, content})
+      }, DELAY)
     })
   }
 }
