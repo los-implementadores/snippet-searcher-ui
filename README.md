@@ -59,41 +59,41 @@ It fails on any error or warning (`--max-warnings 0`).
 
 `.github/workflows/ci-cd.yml` runs on every PR and push to `dev` and `main`. The `Lint & Build` job runs `npm ci`, `npm run lint` and `npm run build`. The ruleset of `main` and `dev` requires this check by name, so a PR that fails lint or build can't be merged. Run `npm run lint && npm run build` before pushing.
 
-On a push to `dev` or `main`, the `Publish image` job builds the Docker image and pushes it to GHCR:
+Build once, deploy many: only `dev` compiles.
 
-| Branch | GitHub environment | Tags |
-|--------|--------------------|------|
-| `dev`  | `dev`              | `ghcr.io/los-implementadores/snippet-searcher-ui:dev`, `:dev-<sha>` |
-| `main` | `prod`             | `ghcr.io/los-implementadores/snippet-searcher-ui:prod`, `:prod-<sha>` |
+| Branch | Job | Tags |
+|--------|-----|------|
+| `dev`  | `Publish image` builds the image | `ghcr.io/los-implementadores/snippet-searcher-ui:dev`, `:dev-<sha>` |
+| `main` | `Promote to prod` builds nothing | `ghcr.io/los-implementadores/snippet-searcher-ui:prod`, `:prod-<sha>` |
+
+`Promote to prod` looks for the dev commit with exactly the same code as `main` (merge, squash or rebase: the same tree), waits for its `:dev-<sha>` if that run is still publishing, and copies it as `:prod` with `docker buildx imagetools create`, the same digest. So prod runs the image that ran in dev. A fix pushed straight to `main`, which has no dev commit, fails the promotion: it lands in `dev` first.
 
 ## Environment variables
 
-Vite bakes the `VITE_*` variables into the JS when it compiles. There is no runtime config, so each environment has its own image, compiled with its own values. None of them can be a secret: anyone can read them in the browser.
+The same image runs in every environment. When the container starts, `docker/40-app-config.sh` writes the environment's settings to `/config.js`, which `index.html` loads before the app; `src/config.ts` reads them from there. None of them can be a secret: anyone can read them in the browser.
 
-| Variable | What it is |
-|----------|------------|
-| `VITE_AUTH0_DOMAIN` | Auth0 tenant domain, without `https://` |
-| `VITE_AUTH0_CLIENT_ID` | Client ID of the Auth0 SPA application |
-| `VITE_AUTH0_AUDIENCE` | Identifier of the Auth0 API. It must match `AUTH_AUDIENCE` of the services |
-| `VITE_BACKEND_URL` | Base path of the API (default `/api`) |
+| Container variable | Local (Vite) | What it is |
+|--------------------|--------------|------------|
+| `AUTH0_DOMAIN` | `VITE_AUTH0_DOMAIN` | Auth0 tenant domain, without `https://` |
+| `AUTH0_CLIENT_ID` | `VITE_AUTH0_CLIENT_ID` | Client ID of the environment's Auth0 SPA application |
+| `AUTH0_AUDIENCE` | `VITE_AUTH0_AUDIENCE` | Identifier of the Auth0 API. It must match `AUTH_AUDIENCE` of the services |
+| `BACKEND_URL` | `VITE_BACKEND_URL` | Base path of the API (default `/api`) |
 
-- **Local:** copy `.env.example` to `.env.local` and fill it in.
-- **CI:** set them as *variables* (not secrets) of the `dev` and `prod` environments, in Settings > Environments. The publish job fails if an Auth0 value is missing, so it cannot publish an image that cannot log in.
+- **Local:** copy `.env.example` to `.env.local` and fill it in. `public/config.js` is empty, so the `VITE_*` values are used.
+- **Environments:** the stack (`snippet-searcher-infra`) passes the container variables. The container doesn't start if an Auth0 one is missing, so a deploy that cannot log in rolls back.
 
 ## Docker
 
 ```bash
-docker build -t snippet-searcher-ui \
-  --build-arg VITE_AUTH0_DOMAIN=... \
-  --build-arg VITE_AUTH0_CLIENT_ID=... \
-  --build-arg VITE_AUTH0_AUDIENCE=... \
-  .
-docker run --rm -p 8080:80 snippet-searcher-ui
+docker build -t snippet-searcher-ui .
+docker run --rm -p 8080:80 \
+  -e AUTH0_DOMAIN=... -e AUTH0_CLIENT_ID=... -e AUTH0_AUDIENCE=... \
+  snippet-searcher-ui
 ```
 
 The image is nginx (port 80) serving `dist/`:
 - Any route that is not a file gets `index.html` (SPA fallback), so a reload on `/rules` works.
-- `/assets/*` is cached for a year (the file names have a hash). `index.html` is never cached.
+- `/assets/*` is cached for a year (the file names have a hash). `index.html` and `/config.js` are revalidated on every load.
 - `/healthz` answers 200, for the Swarm healthcheck.
 - `/api/**` is not handled here: the nginx of the stack (`snippet-searcher-infra`) sends it to each service.
 
