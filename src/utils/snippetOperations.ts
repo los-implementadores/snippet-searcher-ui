@@ -1,12 +1,13 @@
-import {CreateSnippet, PaginatedSnippets, Snippet, UpdateSnippet} from './snippet'
+import {CreateSnippet, PaginatedSnippets, Snippet, SnippetFile, SnippetListFilters, UpdateSnippet} from './snippet'
 import {PaginatedUsers} from "./users.ts";
 import {TestCase} from "../types/TestCase.ts";
-import {TestCaseResult} from "./queries.tsx";
+import {TestRunResult} from "./queries.tsx";
 import {FileType} from "../types/FileType.ts";
 import {Rule} from "../types/Rule.ts";
 
 export interface SnippetOperations {
-  listSnippetDescriptors(page: number,pageSize: number,sippetName?: string): Promise<PaginatedSnippets>
+  /** `page` starts at 0. Without filters it lists every snippet the user can read, by name. */
+  listSnippetDescriptors(page: number, pageSize: number, filters?: SnippetListFilters): Promise<PaginatedSnippets>
 
   createSnippet(createSnippet: CreateSnippet): Promise<Snippet>
 
@@ -36,12 +37,21 @@ export interface SnippetOperations {
 
   deleteSnippet(id: string): Promise<string>
 
-  /** Runs the test case against the saved content of the snippet. */
-  testSnippet(snippetId: string, testCase: Partial<TestCase>): Promise<TestCaseResult>
+  /**
+   * Runs the test case against the saved content of the snippet. `onOutput` gets each printed line
+   * as it arrives, before the promise settles.
+   */
+  testSnippet(snippetId: string, testCase: Partial<TestCase>, onOutput?: (line: string) => void): Promise<TestRunResult>
 
   getFileTypes(): Promise<FileType[]>
 
   modifyFormatRule(newRules: Rule[]): Promise<Rule[]>
 
   modifyLintingRule(newRules: Rule[]): Promise<Rule[]>
+
+  /**
+   * The saved snippet as a file: its original content, or the formatted version that the service
+   * stores after each save (`formatted`). Fails while the formatted version is not ready yet.
+   */
+  downloadSnippet(id: string, formatted: boolean): Promise<SnippetFile>
 }

@@ -1,6 +1,6 @@
 import {useState} from "react";
 import {TestCase} from "../../types/TestCase.ts";
-import {Autocomplete, Box, Button, Chip, TextField, Typography} from "@mui/material";
+import {Alert, Autocomplete, Box, Button, Chip, CircularProgress, TextField, Typography} from "@mui/material";
 import {BugReport, Delete, Save} from "@mui/icons-material";
 import {useTestSnippet} from "../../utils/queries.tsx";
 import {useSnackbarContext} from "../../contexts/snackbarContext.tsx";
@@ -17,8 +17,21 @@ type TabPanelProps = {
 export const TabPanel = ({snippetId, value, index, test: initialTest, setTestCase, removeTestCase}: TabPanelProps) => {
     const [testData, setTestData] = useState<Partial<TestCase> | undefined>(initialTest);
 
-    const {mutate: testSnippet, data} = useTestSnippet(snippetId);
+    const {mutate: testSnippet, data, isLoading: running, reset} = useTestSnippet(snippetId);
     const {createSnackbar} = useSnackbarContext();
+    // What the snippet printed in the current run, line by line as it arrives (US 9).
+    const [output, setOutput] = useState<string[]>([]);
+    const [ranOnce, setRanOnce] = useState(false);
+
+    const runTest = () => {
+        reset();
+        setOutput([]);
+        setRanOnce(true);
+        testSnippet(
+            {testCase: testData ?? {}, onOutput: (line) => setOutput(lines => [...lines, line])},
+            {onError: (error) => createSnackbar('error', error.message)},
+        );
+    };
 
 
     return (
@@ -91,13 +104,25 @@ export const TabPanel = ({snippetId, value, index, test: initialTest, setTestCas
                         <Button disabled={!testData?.name} onClick={() => setTestCase(testData ?? {})} variant={"outlined"} startIcon={<Save/>}>
                             Save
                         </Button>
-                        <Button onClick={() => testSnippet(testData ?? {}, {onError: (error) => createSnackbar('error', error.message)})} variant={"contained"} startIcon={<BugReport/>}
+                        <Button onClick={runTest} disabled={running} variant={"contained"}
+                                startIcon={running ? <CircularProgress size={16} color="inherit"/> : <BugReport/>}
                                 disableElevation>
-                            Test
+                            {running ? "Running..." : "Test"}
                         </Button>
-                        {data && (data === "success" ? <Chip label="Pass" color="success"/> :
+                        {data && (data.result === "success" ? <Chip label="Pass" color="success"/> :
                             <Chip label="Fail" color="error"/>)}
                     </Box>
+                    {ranOnce && (
+                        <Box display="flex" flexDirection="column" gap={1}>
+                            <Typography fontWeight="bold">Run output</Typography>
+                            <Box component="pre" data-testid="test-run-output" m={0} p={1.5} minHeight={80} maxHeight={240}
+                                 overflow="auto" bgcolor="black" color="white" borderRadius={1}
+                                 sx={{fontFamily: "monospace", fontSize: 14, whiteSpace: "pre-wrap"}}>
+                                {output.length > 0 ? output.join("\n") : (running ? "Waiting for output..." : "(no output)")}
+                            </Box>
+                            {data?.error && <Alert severity="error">{data.error}</Alert>}
+                        </Box>
+                    )}
                 </Box>
             )}
         </div>

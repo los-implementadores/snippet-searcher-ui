@@ -6,6 +6,9 @@
 /** snippets: `ComplianceStatus`. */
 export type BackendCompliance = "PENDING" | "COMPLIANT" | "NOT_COMPLIANT"
 
+/** snippets: `SnippetRelation`, the `relation` filter of GET /snippets. */
+export type BackendSnippetRelation = "OWNED" | "SHARED" | "ALL"
+
 /** snippets: `LintViolation` / printscript: `RuleViolation`. */
 export type BackendViolation = {
   rule: string

@@ -1,5 +1,5 @@
 import {useMutation, UseMutationResult, useQuery} from 'react-query';
-import {CreateSnippet, PaginatedSnippets, Snippet, UpdateSnippet} from './snippet.ts';
+import {CreateSnippet, PaginatedSnippets, Snippet, SnippetFile, SnippetListFilters, UpdateSnippet} from './snippet.ts';
 import {SnippetOperations} from "./snippetOperations.ts";
 import {PaginatedUsers} from "./users.ts";
 import {FakeSnippetOperations} from "./mock/fakeSnippetOperations.ts";
@@ -37,10 +37,14 @@ export const useSnippetsOperations = (): SnippetOperations => {
   return operationsFor(getAccessTokenSilently as TokenProvider)
 }
 
-export const useGetSnippets = (page: number = 0, pageSize: number = 10, snippetName?: string) => {
+export const useGetSnippets = (page: number = 0, pageSize: number = 10, filters: SnippetListFilters = {}) => {
   const snippetOperations = useSnippetsOperations()
 
-  return useQuery<PaginatedSnippets, Error>(['listSnippets', page,pageSize,snippetName], () => snippetOperations.listSnippetDescriptors(page, pageSize,snippetName));
+  return useQuery<PaginatedSnippets, Error>(
+      ['listSnippets', page, pageSize, filters],
+      () => snippetOperations.listSnippetDescriptors(page, pageSize, filters),
+      {keepPreviousData: true},
+  );
 };
 
 export const useGetSnippetById = (id: string) => {
@@ -118,11 +122,24 @@ export const useRemoveTestCase = (snippetId: string, {onSuccess}: {onSuccess: ()
 
 export type TestCaseResult = "success" | "fail"
 
+/** How a test run ended: what the snippet printed and, if it stopped early, why. */
+export type TestRunResult = {
+  result: TestCaseResult
+  outputs: string[]
+  error?: string
+}
+
+export type RunTestCase = {
+  testCase: Partial<TestCase>
+  /** Called with each line the snippet prints, as it prints it. */
+  onOutput?: (line: string) => void
+}
+
 export const useTestSnippet = (snippetId: string) => {
   const snippetOperations = useSnippetsOperations()
 
-  return useMutation<TestCaseResult, Error, Partial<TestCase>>(
-      (tc) => snippetOperations.testSnippet(snippetId, tc)
+  return useMutation<TestRunResult, Error, RunTestCase>(
+      ({testCase, onOutput}) => snippetOperations.testSnippet(snippetId, testCase, onOutput)
   )
 }
 
@@ -184,4 +201,12 @@ export const useGetFileTypes = () => {
   const snippetOperations = useSnippetsOperations()
 
   return useQuery<FileType[], Error>('fileTypes', () => snippetOperations.getFileTypes());
+}
+
+export const useDownloadSnippet = () => {
+  const snippetOperations = useSnippetsOperations()
+
+  return useMutation<SnippetFile, Error, { id: string; formatted: boolean }>(
+      ({id, formatted}) => snippetOperations.downloadSnippet(id, formatted)
+  );
 }
