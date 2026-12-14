@@ -1,4 +1,12 @@
-import {ComplianceEnum, PaginatedSnippets, Snippet} from "../snippet.ts";
+import {
+  ComplianceEnum,
+  ComplianceFilter,
+  DEFAULT_SNIPPET_SORT,
+  PaginatedSnippets,
+  Snippet,
+  SnippetListFilters,
+  SnippetRelation,
+} from "../snippet.ts";
 import {FileType} from "../../types/FileType.ts";
 import {TestCase} from "../../types/TestCase.ts";
 import {Rule} from "../../types/Rule.ts";
@@ -8,6 +16,7 @@ import {
   BackendPage,
   BackendRule,
   BackendSnippetDetail,
+  BackendSnippetRelation,
   BackendSnippetSummary,
   BackendTestCase,
   BackendTestCaseDefinition,
@@ -92,4 +101,33 @@ export const toBackendRule = (rule: Rule): BackendRule => {
   const body: BackendRule = {id: rule.id, isActive: rule.isActive}
   if (rule.value !== undefined && rule.value !== null) body.value = rule.value
   return body
+}
+
+const RELATION: Record<SnippetRelation, BackendSnippetRelation> = {
+  all: "ALL",
+  owned: "OWNED",
+  shared: "SHARED",
+}
+
+const COMPLIANCE_FILTER: Record<ComplianceFilter, BackendCompliance> = {
+  pending: "PENDING",
+  compliant: "COMPLIANT",
+  "not-compliant": "NOT_COMPLIANT",
+}
+
+/**
+ * Query of snippets' `GET /snippets`: `relation` (OWNED, SHARED or ALL), `name` (contains, any case),
+ * `language` (exact name), `compliance` (PENDING, COMPLIANT, NOT_COMPLIANT) and Spring's
+ * `sort=field,direction`. Empty filters are left out, so they don't filter.
+ */
+export const toListParams = ({name, relation, language, compliance, sort}: SnippetListFilters) => {
+  const {field, direction} = sort ?? DEFAULT_SNIPPET_SORT
+  const trimmedName = name?.trim()
+  return {
+    sort: `${field},${direction}`,
+    ...(relation && relation !== "all" ? {relation: RELATION[relation]} : {}),
+    ...(trimmedName ? {name: trimmedName} : {}),
+    ...(language ? {language} : {}),
+    ...(compliance ? {compliance: COMPLIANCE_FILTER[compliance]} : {}),
+  }
 }

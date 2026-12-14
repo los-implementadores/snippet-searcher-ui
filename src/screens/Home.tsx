@@ -7,14 +7,17 @@ import {Drawer} from "@mui/material";
 import {useGetSnippets} from "../utils/queries.tsx";
 import {usePaginationContext} from "../contexts/paginationContext.tsx";
 import useDebounce from "../hooks/useDebounce.ts";
+import {SnippetListFilters} from "../utils/snippet.ts";
 
 const HomeScreen = () => {
   const {id: paramsId} = useParams<{ id: string }>();
   const [searchTerm, setSearchTerm] = useState('');
   const [snippetName, setSnippetName] = useState('');
   const [snippetId, setSnippetId] = useState<string | null>(null)
-  const {page, page_size, count, handleChangeCount} = usePaginationContext()
-  const {data, isLoading} = useGetSnippets(page, page_size, snippetName)
+  // Relation, language, compliance and order apply at once; the name waits for the user to stop typing.
+  const [filters, setFilters] = useState<Omit<SnippetListFilters, 'name'>>({})
+  const {page, page_size, count, handleChangeCount, handleGoToPage} = usePaginationContext()
+  const {data, isLoading} = useGetSnippets(page, page_size, {...filters, name: snippetName})
 
   useEffect(() => {
     if (data?.count && data.count != count) {
@@ -33,9 +36,10 @@ const HomeScreen = () => {
 
   // DeBounce Function
   useDebounce(() => {
-        setSnippetName(
-            searchTerm
-        );
+        if (searchTerm !== snippetName) {
+          setSnippetName(searchTerm);
+          handleGoToPage(0);
+        }
       }, [searchTerm], 800
   );
 
@@ -43,10 +47,17 @@ const HomeScreen = () => {
     setSearchTerm(snippetName);
   };
 
+  // A new filter or order starts again from the first page.
+  const handleFiltersChange = (newFilters: Omit<SnippetListFilters, 'name'>) => {
+    setFilters(newFilters);
+    handleGoToPage(0);
+  };
+
   return (
       <>
         <SnippetTable loading={isLoading} handleClickSnippet={setSnippetId} snippets={data?.snippets}
-                      handleSearchSnippet={handleSearchSnippet}/>
+                      handleSearchSnippet={handleSearchSnippet}
+                      filters={filters} onFiltersChange={handleFiltersChange}/>
         <Drawer open={!!snippetId} anchor={"right"} onClose={handleCloseModal}>
           {snippetId && <SnippetDetail handleCloseModal={handleCloseModal} id={snippetId}/>}
         </Drawer>

@@ -1,6 +1,6 @@
 import {SnippetOperations} from '../snippetOperations'
 import {FakeSnippetStore} from './fakeSnippetStore'
-import {CreateSnippet, PaginatedSnippets, Snippet, SnippetFile, UpdateSnippet} from '../snippet'
+import {CreateSnippet, DEFAULT_SNIPPET_SORT, PaginatedSnippets, Snippet, SnippetFile, SnippetListFilters, UpdateSnippet} from '../snippet'
 import autoBind from 'auto-bind'
 import {PaginatedUsers} from "../users.ts";
 import {TestCase} from "../../types/TestCase.ts";
@@ -29,12 +29,22 @@ export class FakeSnippetOperations implements SnippetOperations {
     })
   }
 
-  listSnippetDescriptors(page: number,pageSize: number): Promise<PaginatedSnippets> {
+  /** Filters by name, language and compliance, and sorts, like snippets does. Every fake snippet is the user's own. */
+  listSnippetDescriptors(page: number, pageSize: number, filters: SnippetListFilters = {}): Promise<PaginatedSnippets> {
+    const name = filters.name?.trim().toLowerCase()
+    const {field, direction} = filters.sort ?? DEFAULT_SNIPPET_SORT
+    const key = (snippet: Snippet) => String(field === 'name' || field === 'language' || field === 'compliance' ? snippet[field] : snippet.name)
+    const matching = this.fakeStore.listSnippetDescriptors()
+        .filter(() => filters.relation !== 'shared')
+        .filter(snippet => !name || snippet.name.toLowerCase().includes(name))
+        .filter(snippet => !filters.language || snippet.language === filters.language)
+        .filter(snippet => !filters.compliance || snippet.compliance === filters.compliance)
+        .sort((a, b) => key(a).localeCompare(key(b)) * (direction === 'asc' ? 1 : -1))
     const response: PaginatedSnippets = {
       page: page,
       page_size: pageSize,
-      count: 20,
-      snippets: page == 0 ? this.fakeStore.listSnippetDescriptors().splice(0,pageSize) : this.fakeStore.listSnippetDescriptors().splice(1,2)
+      count: matching.length,
+      snippets: matching.slice(page * pageSize, (page + 1) * pageSize)
     }
 
     return new Promise(resolve => {

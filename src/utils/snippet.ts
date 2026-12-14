@@ -47,6 +47,30 @@ export type SnippetFile = {
   content: string
 }
 
+/** Which snippets to list, by how the user relates to them. */
+export type SnippetRelation = 'all' | 'owned' | 'shared'
+
+/** Compliance values a list can be filtered by ('failed' is only a UI fallback). */
+export type ComplianceFilter = Exclude<ComplianceEnum, 'failed'>
+
+export type SnippetSortField = 'name' | 'language' | 'compliance' | 'createdAt' | 'updatedAt'
+
+export type SnippetSort = {
+  field: SnippetSortField
+  direction: 'asc' | 'desc'
+}
+
+/** Filters and order of the snippet list (US 5). Absent filters don't filter. */
+export type SnippetListFilters = {
+  name?: string
+  relation?: SnippetRelation
+  language?: string
+  compliance?: ComplianceFilter
+  sort?: SnippetSort
+}
+
+export const DEFAULT_SNIPPET_SORT: SnippetSort = {field: 'name', direction: 'asc'}
+
 export type PaginatedSnippets = Pagination & {
   snippets: Snippet[]
 }
