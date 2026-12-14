@@ -13,3 +13,15 @@ interface ImportMetaEnv {
 interface ImportMeta {
   readonly env: ImportMetaEnv
 }
+
+/** What `/config.js` sets: the environment's values, written when the container starts. */
+interface AppConfig {
+  readonly auth0Domain?: string
+  readonly auth0ClientId?: string
+  readonly auth0Audience?: string
+  readonly backendUrl?: string
+}
+
+interface Window {
+  readonly __APP_CONFIG__?: AppConfig
+}
