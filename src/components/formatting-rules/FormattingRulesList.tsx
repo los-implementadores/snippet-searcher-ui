@@ -11,12 +11,14 @@ import {
 import {useGetFormatRules, useModifyFormatRules} from "../../utils/queries.tsx";
 import {queryClient} from "../../App.tsx";
 import {Rule} from "../../types/Rule.ts";
+import {useSnackbarContext} from "../../contexts/snackbarContext.tsx";
 
 const FormattingRulesList = () => {
   const [rules, setRules] = useState<Rule[] | undefined>([]);
 
   const {data, isLoading} = useGetFormatRules();
-  const {mutateAsync, isLoading: isLoadingMutate} = useModifyFormatRules({
+  const {createSnackbar} = useSnackbarContext();
+  const {mutate, isLoading: isLoadingMutate} = useModifyFormatRules({
     onSuccess: () => queryClient.invalidateQueries('formatRules')
   })
 
@@ -88,7 +90,11 @@ const FormattingRulesList = () => {
           )
         })}
       </List>
-      <Button disabled={isLoading} variant={"contained"} onClick={() => mutateAsync(rules ?? [])}>Save</Button>
+      <Button disabled={isLoading} variant={"contained"} onClick={() => mutate(rules ?? [], {
+        onSuccess: () => createSnackbar('success', 'Formatting rules saved'),
+        // A rejected save left the edits on screen as if they were saved: say why it failed.
+        onError: (error) => createSnackbar('error', error.message),
+      })}>Save</Button>
     </Card>
 
   );

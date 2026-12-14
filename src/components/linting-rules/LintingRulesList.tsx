@@ -11,12 +11,14 @@ import {
 import {useGetLintingRules, useModifyLintingRules} from "../../utils/queries.tsx";
 import {queryClient} from "../../App.tsx";
 import {Rule} from "../../types/Rule.ts";
+import {useSnackbarContext} from "../../contexts/snackbarContext.tsx";
 
 const LintingRulesList = () => {
   const [rules, setRules] = useState<Rule[] | undefined>([]);
 
   const {data, isLoading} = useGetLintingRules();
-  const {mutateAsync, isLoading: isLoadingMutate} = useModifyLintingRules({
+  const {createSnackbar} = useSnackbarContext();
+  const {mutate, isLoading: isLoadingMutate} = useModifyLintingRules({
     onSuccess: () => queryClient.invalidateQueries('lintingRules')
   })
 
@@ -88,7 +90,11 @@ const LintingRulesList = () => {
           )
         })}
       </List>
-      <Button disabled={isLoading} variant={"contained"} onClick={() => mutateAsync(rules ?? [])}>Save</Button>
+      <Button disabled={isLoading} variant={"contained"} onClick={() => mutate(rules ?? [], {
+        onSuccess: () => createSnackbar('success', 'Linting rules saved'),
+        // A rejected save left the edits on screen as if they were saved: say why it failed.
+        onError: (error) => createSnackbar('error', error.message),
+      })}>Save</Button>
     </Card>
 
   );
