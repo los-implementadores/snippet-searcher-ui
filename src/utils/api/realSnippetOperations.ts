@@ -1,7 +1,7 @@
 import axios, {AxiosInstance} from "axios";
 import autoBind from "auto-bind";
 import {SnippetOperations} from "../snippetOperations.ts";
-import {CreateSnippet, PaginatedSnippets, Snippet, SnippetFile, UpdateSnippet} from "../snippet.ts";
+import {CreateSnippet, PaginatedSnippets, Snippet, SnippetFile, SnippetListFilters, UpdateSnippet} from "../snippet.ts";
 import {PaginatedUsers} from "../users.ts";
 import {TestCase} from "../../types/TestCase.ts";
 import {TestRunResult} from "../queries.tsx";
@@ -27,6 +27,7 @@ import {
 import {
   toBackendRule,
   toFileType,
+  toListParams,
   toPaginatedSnippets,
   toRule,
   toSnippet,
@@ -80,10 +81,11 @@ export class RealSnippetOperations implements SnippetOperations {
 
   // --- snippets ----------------------------------------------------------------------------------
 
-  async listSnippetDescriptors(page: number, pageSize: number, snippetName?: string): Promise<PaginatedSnippets> {
+  /** `GET /snippets?relation&name&language&compliance&sort`: see {@link toListParams}. */
+  async listSnippetDescriptors(page: number, pageSize: number, filters: SnippetListFilters = {}): Promise<PaginatedSnippets> {
     const [response, languages] = await Promise.all([
       this.http.get<BackendPage<BackendSnippetSummary>>("/snippets", {
-        params: {page, size: pageSize, sort: "name,asc", ...(snippetName ? {name: snippetName} : {})},
+        params: {page, size: pageSize, ...toListParams(filters)},
       }),
       this.getLanguages(),
     ])

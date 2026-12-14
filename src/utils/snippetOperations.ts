@@ -1,4 +1,4 @@
-import {CreateSnippet, PaginatedSnippets, Snippet, SnippetFile, UpdateSnippet} from './snippet'
+import {CreateSnippet, PaginatedSnippets, Snippet, SnippetFile, SnippetListFilters, UpdateSnippet} from './snippet'
 import {PaginatedUsers} from "./users.ts";
 import {TestCase} from "../types/TestCase.ts";
 import {TestRunResult} from "./queries.tsx";
@@ -6,7 +6,8 @@ import {FileType} from "../types/FileType.ts";
 import {Rule} from "../types/Rule.ts";
 
 export interface SnippetOperations {
-  listSnippetDescriptors(page: number,pageSize: number,sippetName?: string): Promise<PaginatedSnippets>
+  /** `page` starts at 0. Without filters it lists every snippet the user can read, by name. */
+  listSnippetDescriptors(page: number, pageSize: number, filters?: SnippetListFilters): Promise<PaginatedSnippets>
 
   createSnippet(createSnippet: CreateSnippet): Promise<Snippet>
 

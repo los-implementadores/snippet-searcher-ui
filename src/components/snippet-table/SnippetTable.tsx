@@ -6,6 +6,10 @@ import {
   Menu,
   MenuItem,
   styled,
+  TextField,
+  ToggleButton,
+  ToggleButtonGroup,
+  Tooltip,
   Table,
   TableBody,
   TableCell,
@@ -15,9 +19,18 @@ import {
 } from "@mui/material";
 import {AddSnippetModal} from "./AddSnippetModal.tsx";
 import {useRef, useState} from "react";
-import {Add, Search} from "@mui/icons-material";
+import {Add, ArrowDownward, ArrowUpward, Search} from "@mui/icons-material";
 import {LoadingSnippetRow, SnippetRow} from "./SnippetRow.tsx";
-import {CreateSnippetWithLang, getFileLanguage, Snippet} from "../../utils/snippet.ts";
+import {
+  ComplianceFilter,
+  CreateSnippetWithLang,
+  DEFAULT_SNIPPET_SORT,
+  getFileLanguage,
+  Snippet,
+  SnippetListFilters,
+  SnippetRelation,
+  SnippetSortField,
+} from "../../utils/snippet.ts";
 import {usePaginationContext} from "../../contexts/paginationContext.tsx";
 import {useSnackbarContext} from "../../contexts/snackbarContext.tsx";
 import {useGetFileTypes} from "../../utils/queries.tsx";
@@ -27,10 +40,27 @@ type SnippetTableProps = {
   snippets?: Snippet[];
   loading: boolean;
   handleSearchSnippet: (snippetName: string) => void;
+  filters: Omit<SnippetListFilters, 'name'>;
+  onFiltersChange: (filters: Omit<SnippetListFilters, 'name'>) => void;
 }
 
+const COMPLIANCE_OPTIONS: { value: ComplianceFilter, label: string }[] = [
+  {value: 'compliant', label: 'Compliant'},
+  {value: 'not-compliant', label: 'Not compliant'},
+  {value: 'pending', label: 'Pending'},
+]
+
+const SORT_OPTIONS: { value: SnippetSortField, label: string }[] = [
+  {value: 'name', label: 'Name'},
+  {value: 'language', label: 'Language'},
+  {value: 'compliance', label: 'Conformance'},
+  {value: 'createdAt', label: 'Created'},
+  {value: 'updatedAt', label: 'Last updated'},
+]
+
 export const SnippetTable = (props: SnippetTableProps) => {
-  const {snippets, handleClickSnippet, loading,handleSearchSnippet} = props;
+  const {snippets, handleClickSnippet, loading, handleSearchSnippet, filters, onFiltersChange} = props;
+  const sort = filters.sort ?? DEFAULT_SNIPPET_SORT
   const [addModalOpened, setAddModalOpened] = useState(false);
   const [popoverMenuOpened, setPopoverMenuOpened] = useState(false)
   const [snippet, setSnippet] = useState<CreateSnippetWithLang | undefined>()
@@ -79,7 +109,7 @@ export const SnippetTable = (props: SnippetTableProps) => {
           <Box sx={{background: 'white', width: '30%', display: 'flex'}}>
             <InputBase
                 sx={{ml: 1, flex: 1}}
-                placeholder="Search FileType"
+                placeholder="Search by name"
                 inputProps={{'aria-label': 'search'}}
                 onChange={e => handleSearchSnippet(e.target.value)}
             />
@@ -92,6 +122,56 @@ export const SnippetTable = (props: SnippetTableProps) => {
             <Add/>
             Add Snippet
           </Button>
+        </Box>
+        <Box display="flex" flexDirection="row" flexWrap="wrap" alignItems="center" gap={2} mt={2}
+             data-testid="snippet-filters">
+          <ToggleButtonGroup size="small" exclusive value={filters.relation ?? 'all'} aria-label="snippets to show"
+                             onChange={(_, relation: SnippetRelation | null) =>
+                                 relation && onFiltersChange({...filters, relation})}>
+            <ToggleButton value="all">All</ToggleButton>
+            <ToggleButton value="owned">Mine</ToggleButton>
+            <ToggleButton value="shared">Shared with me</ToggleButton>
+          </ToggleButtonGroup>
+          <TextField select size="small" label="Language" sx={{minWidth: 140, background: 'white'}}
+                     value={filters.language ?? ''}
+                     onChange={e => onFiltersChange({...filters, language: e.target.value || undefined})}>
+            <MenuItem value="">Any</MenuItem>
+            {fileTypes?.map(fileType => (
+                <MenuItem key={fileType.language} value={fileType.language}>{fileType.language}</MenuItem>
+            ))}
+          </TextField>
+          <TextField select size="small" label="Conformance" sx={{minWidth: 160, background: 'white'}}
+                     value={filters.compliance ?? ''}
+                     onChange={e => onFiltersChange({
+                       ...filters,
+                       compliance: (e.target.value || undefined) as ComplianceFilter | undefined,
+                     })}>
+            <MenuItem value="">Any</MenuItem>
+            {COMPLIANCE_OPTIONS.map(option => (
+                <MenuItem key={option.value} value={option.value}>{option.label}</MenuItem>
+            ))}
+          </TextField>
+          <Box display="flex" alignItems="center" gap={0.5}>
+            <TextField select size="small" label="Sort by" sx={{minWidth: 150, background: 'white'}}
+                       value={sort.field}
+                       onChange={e => onFiltersChange({
+                         ...filters,
+                         sort: {...sort, field: e.target.value as SnippetSortField},
+                       })}>
+              {SORT_OPTIONS.map(option => (
+                  <MenuItem key={option.value} value={option.value}>{option.label}</MenuItem>
+              ))}
+            </TextField>
+            <Tooltip title={sort.direction === 'asc' ? 'Ascending' : 'Descending'}>
+              <IconButton aria-label="sort direction"
+                          onClick={() => onFiltersChange({
+                            ...filters,
+                            sort: {...sort, direction: sort.direction === 'asc' ? 'desc' : 'asc'},
+                          })}>
+                {sort.direction === 'asc' ? <ArrowUpward/> : <ArrowDownward/>}
+              </IconButton>
+            </Tooltip>
+          </Box>
         </Box>
         <Table size="medium" sx={{borderSpacing: "0 10px", borderCollapse: "separate"}}>
           <TableHead>
