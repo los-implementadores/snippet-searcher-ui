@@ -4,7 +4,7 @@ import {CreateSnippet, PaginatedSnippets, Snippet, UpdateSnippet} from '../snipp
 import autoBind from 'auto-bind'
 import {PaginatedUsers} from "../users.ts";
 import {TestCase} from "../../types/TestCase.ts";
-import {TestCaseResult} from "../queries.tsx";
+import {TestRunResult} from "../queries.tsx";
 import {FileType} from "../../types/FileType.ts";
 import {Rule} from "../../types/Rule.ts";
 
@@ -98,10 +98,15 @@ export class FakeSnippetOperations implements SnippetOperations {
     })
   }
 
-  testSnippet(): Promise<TestCaseResult> {
-    return new Promise(resolve => {
-      setTimeout(() => resolve(this.fakeStore.testSnippet()), DELAY)
-    })
+  /** Prints the expected outputs one by one, as the backend streams them, then passes or fails. */
+  async testSnippet(_snippetId: string, testCase: Partial<TestCase>, onOutput?: (line: string) => void): Promise<TestRunResult> {
+    const outputs = testCase.output ?? []
+    for (const line of outputs) {
+      await new Promise(resolve => setTimeout(resolve, DELAY / 2))
+      onOutput?.(line)
+    }
+    await new Promise(resolve => setTimeout(resolve, DELAY / 2))
+    return {result: this.fakeStore.testSnippet(), outputs}
   }
 
   deleteSnippet(id: string): Promise<string> {

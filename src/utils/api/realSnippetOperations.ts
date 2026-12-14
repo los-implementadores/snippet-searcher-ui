@@ -4,7 +4,7 @@ import {SnippetOperations} from "../snippetOperations.ts";
 import {CreateSnippet, PaginatedSnippets, Snippet, UpdateSnippet} from "../snippet.ts";
 import {PaginatedUsers} from "../users.ts";
 import {TestCase} from "../../types/TestCase.ts";
-import {TestCaseResult} from "../queries.tsx";
+import {TestRunResult} from "../queries.tsx";
 import {FileType} from "../../types/FileType.ts";
 import {Rule} from "../../types/Rule.ts";
 import {ApiError, toApiError} from "./apiError.ts";
@@ -149,9 +149,10 @@ export class RealSnippetOperations implements SnippetOperations {
    * snippets runs the saved test against the saved snippet (`POST /snippets/{id}/tests/{testId}/run`,
    * US 9) and answers Server-Sent Events: `output` per printed line, then `finished` with the result,
    * or `error`. The browser's EventSource can't POST nor send `Authorization`, so it is read with
-   * fetch. A test must be saved before it can run: the endpoint takes its id.
+   * fetch. A test must be saved before it can run: the endpoint takes its id. Each `output` line
+   * goes to `onOutput` as soon as it is read.
    */
-  async testSnippet(snippetId: string, testCase: Partial<TestCase>): Promise<TestCaseResult> {
+  async testSnippet(snippetId: string, testCase: Partial<TestCase>, onOutput?: (line: string) => void): Promise<TestRunResult> {
     if (!testCase.id) throw new ApiError("Save the test before running it")
     const url = `${this.baseUrl}${this.testsPath(snippetId)}/${encodeURIComponent(testCase.id)}/run`
     let response: Response
@@ -164,8 +165,12 @@ export class RealSnippetOperations implements SnippetOperations {
       throw new ApiError(`Network error: ${error instanceof Error ? error.message : String(error)}`)
     }
     if (!response.ok) throw await problemError(response)
-    const result = await readTestRun(response)
-    return result.result === "success" ? "success" : "fail"
+    const result = await readTestRun(response, onOutput)
+    return {
+      result: result.result === "success" ? "success" : "fail",
+      outputs: result.outputs ?? [],
+      ...(result.error ? {error: result.error} : {}),
+    }
   }
 
   // --- printscript: format and rules ---------------------------------------------------------------
@@ -263,8 +268,11 @@ const problemError = async (response: Response): Promise<ApiError> => {
   return new ApiError(detail || `Request failed (${response.status})`, response.status)
 }
 
-/** Reads the SSE stream of a test run until `finished` (or `error`). */
-export const readTestRun = async (response: Response): Promise<BackendTestRunResult> => {
+/** Reads the SSE stream of a test run until `finished` (or `error`), passing on each `output` line. */
+export const readTestRun = async (
+    response: Response,
+    onOutput?: (line: string) => void,
+): Promise<BackendTestRunResult> => {
   if (!response.body) throw new ApiError("The test run sent no response")
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
   let buffer = ""
@@ -275,6 +283,11 @@ export const readTestRun = async (response: Response): Promise<BackendTestRunRes
     while ((end = buffer.indexOf("\n\n")) >= 0) {
       const event = parseSseEvent(buffer.slice(0, end))
       buffer = buffer.slice(end + 2)
+      if (event.name === "output") {
+        const line = parseOutputLine(event.data)
+        if (line !== undefined) onOutput?.(line)
+        continue
+      }
       if (event.name === "finished") {
         await reader.cancel()
         return JSON.parse(event.data) as BackendTestRunResult
@@ -286,6 +299,16 @@ export const readTestRun = async (response: Response): Promise<BackendTestRunRes
       }
     }
     if (done) throw new ApiError("The test run ended without a result")
+  }
+}
+
+/** `{"line": "..."}`; a malformed event is skipped rather than failing the whole run. */
+const parseOutputLine = (data: string): string | undefined => {
+  try {
+    const {line} = JSON.parse(data) as { line?: unknown }
+    return typeof line === "string" ? line : undefined
+  } catch {
+    return undefined
   }
 }
 
