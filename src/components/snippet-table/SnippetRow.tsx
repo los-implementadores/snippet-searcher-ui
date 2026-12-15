@@ -38,7 +38,7 @@ const StyledTableRow = styled(TableRow)(({theme}) => ({
 export const SnippetRow = ({snippet, onClick, ...props}: { snippet: Snippet, onClick: () => void } & TableRowProps) => {
   return (
       <StyledTableRow onClick={onClick} sx={{backgroundColor: 'white', border: 0, height: '75px'}} {...props}>
-        <StyledTableCell>{snippet.name}</StyledTableCell>
+        <StyledTableCell data-testid="snippet-row-name">{snippet.name}</StyledTableCell>
         <StyledTableCell>{snippet.language}</StyledTableCell>
         <StyledTableCell>{snippet.author}</StyledTableCell>
         <StyledTableCell>{snippet.compliance}</StyledTableCell>
