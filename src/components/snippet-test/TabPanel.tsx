@@ -10,12 +10,14 @@ type TabPanelProps = {
     index: number;
     value: number;
     test?: TestCase;
-    setTestCase: (test: Partial<TestCase>) => void;
+    /** Saves the test. Without it the test is read-only: the user doesn't own the snippet, but can run it. */
+    setTestCase?: (test: Partial<TestCase>) => void;
     removeTestCase?: (testIndex: string) => void;
 }
 
 export const TabPanel = ({snippetId, value, index, test: initialTest, setTestCase, removeTestCase}: TabPanelProps) => {
     const [testData, setTestData] = useState<Partial<TestCase> | undefined>(initialTest);
+    const readOnly = !setTestCase;
 
     const {mutate: testSnippet, data, isLoading: running, reset} = useTestSnippet(snippetId);
     const {createSnackbar} = useSnackbarContext();
@@ -46,7 +48,7 @@ export const TabPanel = ({snippetId, value, index, test: initialTest, setTestCas
                 <Box sx={{px: 3}} display="flex" flexDirection="column" gap={2}>
                     <Box display="flex" flexDirection="column" gap={1}>
                         <Typography fontWeight="bold">Name</Typography>
-                        <TextField size="small" value={testData?.name}
+                        <TextField size="small" value={testData?.name} InputProps={{readOnly}}
                                    onChange={(e) => setTestData({...testData, name: e.target.value})}/>
                     </Box>
                     <Box display="flex" flexDirection="column" gap={1}>
@@ -56,6 +58,7 @@ export const TabPanel = ({snippetId, value, index, test: initialTest, setTestCas
                             size="small"
                             id="tags-filled"
                             freeSolo
+                            readOnly={readOnly}
                             value={testData?.input ?? []}
                             onChange={(_, value) => setTestData({...testData, input: value})}
                             renderTags={(value: readonly string[], getTagProps) =>
@@ -78,6 +81,7 @@ export const TabPanel = ({snippetId, value, index, test: initialTest, setTestCas
                             size="small"
                             id="tags-filled"
                             freeSolo
+                            readOnly={readOnly}
                             value={testData?.output ?? []}
                             onChange={(_, value) => setTestData({...testData, output: value})}
                             renderTags={(value: readonly string[], getTagProps) =>
@@ -101,9 +105,11 @@ export const TabPanel = ({snippetId, value, index, test: initialTest, setTestCas
                                 Remove
                             </Button>)
                         }
-                        <Button disabled={!testData?.name} onClick={() => setTestCase(testData ?? {})} variant={"outlined"} startIcon={<Save/>}>
-                            Save
-                        </Button>
+                        {setTestCase && (
+                            <Button disabled={!testData?.name} onClick={() => setTestCase(testData ?? {})} variant={"outlined"} startIcon={<Save/>}>
+                                Save
+                            </Button>
+                        )}
                         <Button onClick={runTest} disabled={running} variant={"contained"}
                                 startIcon={running ? <CircularProgress size={16} color="inherit"/> : <BugReport/>}
                                 disableElevation>

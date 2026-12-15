@@ -29,6 +29,8 @@ type SnippetStatus = {
   compliance: ComplianceEnum;
   /** The owner's name (Auth0 fills it with the email if they have none); their Auth0 id if unknown. */
   author: string;
+  /** The owner's Auth0 id (`sub`). Only the owner can change, share or delete it, or its tests. */
+  ownerId: string;
   /** Language version the snippet is written in (e.g. PrintScript "1.1"). */
   version?: string;
   description?: string;
