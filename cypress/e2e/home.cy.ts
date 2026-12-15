@@ -23,6 +23,17 @@ describe("Home: snippet list", () => {
         .find("[data-testid=snippet-row-name]").should("have.text", name)
   })
 
+  it("shows the author's name or email, not their Auth0 id", () => {
+    const name = uniqueName("author")
+    cy.createSnippetViaApi(name, 'println("mine");')
+
+    cy.searchSnippets(name)
+    cy.get("[data-testid=snippet-row]").should("have.length", 1)
+        .find("[data-testid=snippet-row-author]").invoke("text")
+        // An Auth0 id is "<connection>|<id>": auth0|65f…, google-oauth2|1043…
+        .should("not.be.empty").and("not.match", /^[\w-]+\|/)
+  })
+
   it("finds snippets by name", () => {
     const prefix = uniqueName("search")
     cy.createSnippetViaApi(`${prefix} alpha`, 'println("alpha");')
