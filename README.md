@@ -181,6 +181,7 @@ The adapter is `src/utils/api/realSnippetOperations.ts` (it implements `SnippetO
 | format | `POST /api/format` | printscript |
 | lint and format rules | `GET/PUT /api/rules/lint`, `GET/PUT /api/rules/format` | printscript |
 | search users | `GET /api/permissions/users?name=&page=&page_size=` (page starts at 0) | permissions |
+| authors' names (the Author column shows the name or email, not the Auth0 id) | `GET /api/permissions/users/lookup?id=&id=` | permissions |
 | share | `POST /api/permissions/shares`, then `GET /api/snippets/{id}` | permissions, snippets |
 | run a snippet, typing its inputs (US 10) | WebSocket `/api/snippets/{id}/run` (`src/utils/api/interactiveRun.ts`) | snippets, which runs it in printscript |
 

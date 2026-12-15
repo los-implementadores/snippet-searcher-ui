@@ -55,6 +55,13 @@ export const toSnippet = (
       : undefined,
 })
 
+/**
+ * Each author's name (or email) instead of their Auth0 `sub`, when it is known. Unknown ones keep
+ * the `sub`.
+ */
+export const withAuthorNames = (snippets: Snippet[], names: ReadonlyMap<string, string>): Snippet[] =>
+    snippets.map(snippet => ({...snippet, author: names.get(snippet.author) ?? snippet.author}))
+
 export const toPaginatedSnippets = (
     page: BackendPage<BackendSnippetSummary>,
     languages: BackendLanguage[],

@@ -110,6 +110,11 @@ export type BackendUsersPage = {
   users: { id: string; name: string }[]
 }
 
+/** permissions: GET /users/lookup?id=…&id=… (1 to 50 ids). The ids that are not users are left out. */
+export type BackendUserLookup = {
+  users: { id: string; name: string }[]
+}
+
 /** permissions: POST /shares. */
 export type BackendShareRequest = { snippetId: string; userId: string }
 export type BackendShareResponse = { snippetId: string; userId: string; grantedAt: string }
