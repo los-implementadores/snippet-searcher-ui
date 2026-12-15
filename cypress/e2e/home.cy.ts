@@ -1,70 +1,49 @@
-import {BACKEND_URL, FRONTEND_URL} from "../../src/utils/constants";
-import {CreateSnippet} from "../../src/utils/snippet";
+import {uniqueName} from "../support/helpers";
 
-describe('Home', () => {
+describe("Home: snippet list", () => {
   beforeEach(() => {
-    // cy.loginToAuth0( TODO DE-Comment when auth0 is ready
-    //     AUTH0_USERNAME,
-    //     AUTH0_PASSWORD
-    // )
-  })
-  before(() => {
-    process.env.FRONTEND_URL = Cypress.env("FRONTEND_URL");
-    process.env.BACKEND_URL = Cypress.env("BACKEND_URL");
-  })
-  it('Renders home', () => {
-    cy.visit(FRONTEND_URL)
-    /* ==== Generated with Cypress Studio ==== */
-    cy.get('.MuiTypography-h6').should('have.text', 'Printscript');
-    cy.get('.MuiBox-root > .MuiInputBase-root > .MuiInputBase-input').should('be.visible');
-    cy.get('.css-9jay18 > .MuiButton-root').should('be.visible');
-    cy.get('.css-jie5ja').click();
-    /* ==== End Cypress Studio ==== */
+    cy.loginToAuth0()
   })
 
-  // You need to have at least 1 snippet in your DB for this test to pass
-  it('Renders the first snippets', () => {
-    cy.visit(FRONTEND_URL)
-    const first10Snippets = cy.get('[data-testid="snippet-row"]')
-
-    first10Snippets.should('have.length.greaterThan', 0)
-
-    first10Snippets.should('have.length.lessThan', 10)
+  it("renders the list with its search, filters and add button", () => {
+    cy.get("[data-testid=navbar]").should("contain.text", "Printscript")
+    cy.get("[data-testid=snippet-search]").should("be.visible")
+    cy.get("[data-testid=snippet-filters]").should("be.visible")
+    cy.get("[data-testid=add-snippet-button]").should("be.visible")
+    cy.get("[data-testid=snippet-table]").should("be.visible")
   })
 
-  it('Can creat snippet find snippets by name', () => {
-    cy.visit(FRONTEND_URL)
-    const snippetData: CreateSnippet = {
-      name: "Test name",
-      content: "print(1)",
-      language: "printscript",
-      extension: ".ps"
-    }
+  it("lists the user's snippets", () => {
+    const name = uniqueName("list")
+    cy.createSnippetViaApi(name, 'println("listed");')
 
-    cy.intercept('GET', BACKEND_URL+"/snippets*", (req) => {
-      req.reply((res) => {
-        expect(res.statusCode).to.eq(200);
-      });
-    }).as('getSnippets');
+    // A name filter, so the new snippet shows up whatever page it would be on.
+    cy.searchSnippets(name)
+    cy.get("[data-testid=snippet-row]").should("have.length", 1)
+        .find("[data-testid=snippet-row-name]").should("have.text", name)
+  })
 
-    cy.request({
-      method: 'POST',
-      url: '/snippets', // Adjust if you have a different base URL configured in Cypress
-      body: snippetData,
-      failOnStatusCode: false // Optional: set to true if you want the test to fail on non-2xx status codes
-    }).then((response) => {
-      expect(response.status).to.eq(200);
+  it("shows the author's name or email, not their Auth0 id", () => {
+    const name = uniqueName("author")
+    cy.createSnippetViaApi(name, 'println("mine");')
 
-      expect(response.body.name).to.eq(snippetData.name)
-      expect(response.body.content).to.eq(snippetData.content)
-      expect(response.body.language).to.eq(snippetData.language)
-      expect(response.body).to.haveOwnProperty("id")
+    cy.searchSnippets(name)
+    cy.get("[data-testid=snippet-row]").should("have.length", 1)
+        .find("[data-testid=snippet-row-author]").invoke("text")
+        // An Auth0 id is "<connection>|<id>": auth0|65f…, google-oauth2|1043…
+        .should("not.be.empty").and("not.match", /^[\w-]+\|/)
+  })
 
-      cy.get('.MuiBox-root > .MuiInputBase-root > .MuiInputBase-input').clear();
-      cy.get('.MuiBox-root > .MuiInputBase-root > .MuiInputBase-input').type(snippetData.name + "{enter}");
+  it("finds snippets by name", () => {
+    const prefix = uniqueName("search")
+    cy.createSnippetViaApi(`${prefix} alpha`, 'println("alpha");')
+    cy.createSnippetViaApi(`${prefix} beta`, 'println("beta");')
 
-      cy.wait("@getSnippets")
-      cy.contains(snippetData.name).should('exist');
-    })
+    cy.searchSnippets(prefix)
+    cy.get("[data-testid=snippet-row]").should("have.length", 2)
+
+    cy.searchSnippets(`${prefix} beta`)
+    cy.get("[data-testid=snippet-row]").should("have.length", 1)
+        .find("[data-testid=snippet-row-name]").should("have.text", `${prefix} beta`)
   })
 })

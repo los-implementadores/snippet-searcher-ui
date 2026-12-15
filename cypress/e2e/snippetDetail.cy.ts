@@ -1,50 +1,60 @@
-import {BACKEND_URL} from "../../src/utils/constants";
-import {FakeSnippetStore} from "../../src/utils/mock/fakeSnippetStore";
+import {SnippetResponse, uniqueName} from "../support/helpers";
 
-describe('Add snippet tests', () => {
-  const fakeStore = new FakeSnippetStore()
+describe("Snippet detail", () => {
+  const content = 'const greeting: string = "hello e2e";\nprintln(greeting);'
+  let snippet: SnippetResponse
+
   beforeEach(() => {
-    // cy.loginToAuth0(
-    //     AUTH0_USERNAME,
-    //     AUTH0_PASSWORD
-    // )
-    cy.intercept('GET', BACKEND_URL+"/snippets/*", {
-      statusCode: 201,
-      body: fakeStore.getSnippetById("1"),
-    }).as("getSnippetById")
-    cy.intercept('GET', BACKEND_URL+"/snippets").as("getSnippets")
-
-    cy.visit("/")
-
-    // cy.wait("@getSnippets")
-    cy.wait(2000) // TODO comment this line and uncomment 19 to wait for the real data
-    cy.get('.MuiTableBody-root > :nth-child(1) > :nth-child(1)').click();
+    cy.loginToAuth0()
+    cy.createSnippetViaApi(uniqueName("detail"), content).then(created => {
+      snippet = created
+      cy.searchSnippets(snippet.name)
+      cy.openSnippet(snippet.name)
+    })
   })
 
-  it('Can share a snippet ', () => {
-    cy.get('[aria-label="Share"]').click();
-    cy.get('#\\:rl\\:').click();
-    cy.get('#\\:rl\\:-option-0').click();
-    cy.get('.css-1yuhvjn > .MuiBox-root > .MuiButton-contained').click();
-    cy.wait(2000)
+  it("shows the snippet's code", () => {
+    cy.get("[data-testid=snippet-detail-editor] textarea").should("have.value", content)
   })
 
-  it('Can run snippets', function() {
-    cy.get('[data-testid="PlayArrowIcon"]').click();
-    cy.get('.css-1hpabnv > .MuiBox-root > div > .npm__react-simple-code-editor__textarea').should("have.length.greaterThan",0);
-  });
+  it("saves changes to the code", () => {
+    cy.intercept({method: "PUT", pathname: `/api/snippets/${snippet.id}`}).as("updateSnippet")
+    cy.get("[data-testid=save-snippet-button]").should("be.disabled") // nothing changed yet
 
-  it('Can format snippets', function() {
-    cy.get('[data-testid="ReadMoreIcon"] > path').click();
-  });
+    cy.get("[data-testid=snippet-detail-editor] textarea").type("{moveToEnd}{enter}println(2);")
+    cy.get("[data-testid=save-snippet-button]").click()
 
-  it('Can save snippets', function() {
-    cy.get('.css-10egq61 > .MuiBox-root > div > .npm__react-simple-code-editor__textarea').click();
-    cy.get('.css-10egq61 > .MuiBox-root > div > .npm__react-simple-code-editor__textarea').type("Some new line");
-    cy.get('[data-testid="SaveIcon"] > path').click();
-  });
+    cy.wait("@updateSnippet").then(({response}) => {
+      expect(response?.statusCode, "PUT /api/snippets/{id}").to.eq(200)
+      expect(response?.body.content).to.contain("println(2);")
+    })
+    cy.get("[data-testid=save-snippet-button]").should("be.disabled") // saved
+  })
 
-  it('Can delete snippets', function() {
-    cy.get('[data-testid="DeleteIcon"] > path').click();
-  });
+  it("formats the code with the user's rules", () => {
+    cy.intercept({method: "POST", pathname: "/api/format"}).as("format")
+    cy.get("[data-testid=format-snippet-button]").click()
+
+    cy.wait("@format").then(({response}) => {
+      expect(response?.statusCode, "POST /api/format").to.eq(200)
+      cy.get("[data-testid=snippet-detail-editor] textarea").should("have.value", response?.body.content)
+    })
+  })
+
+  it("runs the saved snippet and shows its output", () => {
+    cy.get("[data-testid=run-snippet-button]").click()
+
+    cy.get("[data-testid=snippet-output] textarea").invoke("val").should("contain", "hello e2e")
+    cy.get("[data-testid=run-status]").should("have.text", "Finished")
+  })
+
+  it("deletes the snippet", () => {
+    cy.intercept({method: "DELETE", pathname: `/api/snippets/${snippet.id}`}).as("deleteSnippet")
+    cy.get("[data-testid=delete-snippet-button]").click()
+    cy.get("[data-testid=confirm-delete-button]").click()
+
+    cy.wait("@deleteSnippet").its("response.statusCode").should("eq", 204)
+    cy.get("[data-testid=snippet-detail]").should("not.exist")
+    cy.contains("[data-testid=snippet-row]", snippet.name).should("not.exist")
+  })
 })

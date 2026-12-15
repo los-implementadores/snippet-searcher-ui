@@ -1,0 +1,108 @@
+name: E2E
+
+# Cypress against the UI of this commit, served by Vite in the runner, with the services and the
+# Auth0 tenant of dev: VITE_API_PROXY_TARGET forwards /api to dev, as `npm run dev` does locally. So a
+# release is tested before it reaches main, without waiting for a deploy. It runs on every PR to main
+# (the release PR dev -> main) and by hand (Actions > E2E > Run workflow, any branch).
+#
+# It is a workflow of its own and the ruleset doesn't require it: it never blocks "Lint & Build".
+# The tests log in through Auth0 as a test user and create (then delete) their own snippets in dev.
+#
+# Environment `dev` of this repository:
+# - secrets E2E_AUTH0_USERNAME, E2E_AUTH0_PASSWORD: a user of the Username-Password connection,
+#   without MFA.
+# - variables VITE_AUTH0_DOMAIN, VITE_AUTH0_CLIENT_ID, VITE_AUTH0_AUDIENCE: the Auth0 SPA of dev,
+#   which must allow http://localhost:5173 as callback.
+# - variable E2E_API_URL (optional): the environment whose services are used, dev's URL by default.
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  # Two runs at once would log in and create snippets as the same user.
+  group: e2e-dev
+  cancel-in-progress: false
+
+jobs:
+  cypress:
+    name: Cypress
+    # A PR from a fork gets no secrets: it can't log in.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: dev
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+
+      - name: Check the credentials
+        env:
+          AUTH0_USERNAME: ${{ secrets.E2E_AUTH0_USERNAME }}
+          AUTH0_PASSWORD: ${{ secrets.E2E_AUTH0_PASSWORD }}
+        run: |
+          if [ -z "$AUTH0_USERNAME" ] || [ -z "$AUTH0_PASSWORD" ]; then
+            echo "::error::Set the secrets E2E_AUTH0_USERNAME and E2E_AUTH0_PASSWORD in the environment dev"
+            exit 1
+          fi
+
+      - name: Cache the Cypress binary
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/Cypress
+          key: cypress-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+
+      - name: Install dependencies
+        # With the Cypress binary (from the cache when the lock file didn't change).
+        run: npm ci
+
+      - name: Start the UI
+        # The UI of this commit, its /api proxied to dev. Started here and waited for with curl: the
+        # wait-on of cypress-io/github-action gave up at once on the runner.
+        env:
+          VITE_AUTH0_DOMAIN: ${{ vars.VITE_AUTH0_DOMAIN }}
+          VITE_AUTH0_CLIENT_ID: ${{ vars.VITE_AUTH0_CLIENT_ID }}
+          VITE_AUTH0_AUDIENCE: ${{ vars.VITE_AUTH0_AUDIENCE }}
+          VITE_API_PROXY_TARGET: ${{ vars.E2E_API_URL || 'https://los-implementadores-dev.duckdns.org' }}
+        run: |
+          nohup npx vite --host :: --port 5173 --strictPort > vite.log 2>&1 &
+          for attempt in $(seq 1 60); do
+            if curl -sf -o /dev/null http://localhost:5173; then
+              echo "The UI answers after ${attempt} attempts"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::The UI didn't start in 2 minutes"
+          cat vite.log
+          exit 1
+
+      - name: Run Cypress
+        env:
+          FRONTEND_URL: http://localhost:5173
+          AUTH0_DOMAIN: ${{ vars.VITE_AUTH0_DOMAIN }}
+          CYPRESS_AUTH0_USERNAME: ${{ secrets.E2E_AUTH0_USERNAME }}
+          CYPRESS_AUTH0_PASSWORD: ${{ secrets.E2E_AUTH0_PASSWORD }}
+        run: npx cypress run
+
+      - name: Upload screenshots of the failures
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cypress-screenshots
+          path: |
+            cypress/screenshots
+            vite.log
+          if-no-files-found: ignore
+          retention-days: 7

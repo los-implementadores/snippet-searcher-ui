@@ -23,7 +23,7 @@ export const Navbar = () => {
     const location = useLocation();
     const navigate = useNavigate();
     return (
-        <AppBar position="static" elevation={0}>
+        <AppBar position="static" elevation={0} data-testid="navbar">
             <Container maxWidth="xl">
                 <Toolbar disableGutters sx={{display: "flex", gap: "24px"}}>
                     <Typography
@@ -43,6 +43,7 @@ export const Navbar = () => {
                         {pages.map((page) => (
                             <Button
                                 key={page.title}
+                                data-testid={`nav-${page.title.toLowerCase()}`}
                                 onClick={() => navigate(`${page.path}`)}
                                 sx={{
                                     my: 2,

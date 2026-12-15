@@ -97,13 +97,74 @@ The image is nginx (port 80) serving `dist/`:
 - `/healthz` answers 200, for the Swarm healthcheck.
 - `/api/**` is not handled here: the nginx of the stack (`snippet-searcher-infra`) sends it to each service.
 
-## Cypress
+## E2E tests (Cypress)
 
-To start cypress, make sure that the UI is running and enter: 
+`cypress/e2e/` tests the UI end to end, with the real services and Auth0's real login:
+
+| Spec | What it checks |
+|------|----------------|
+| `protectedRoutes.cy.ts` | without a session, `/` and `/rules` go to Auth0's login; logged in, both pages open |
+| `home.cy.ts` | the list renders, shows the user's snippets and finds them by name |
+| `addSnippet.cy.ts` | create a snippet from the editor and from a file (`POST /api/snippets` → 201) |
+| `snippetDetail.cy.ts` | open a snippet, save a change, format it, run it (output and "Finished") and delete it |
+
+Each test logs in through Auth0's Universal Login (`cy.origin`) as a test user, accepting the
+"Authorize App" screen when Auth0 shows it (always on `localhost`). The Auth0 SDK keeps the token in
+memory, so a page reload would ask Auth0 for a new one without the login page, which Auth0 refuses on
+`localhost`: after the login, tests move through the app with its links, never with `cy.visit`. They
+create their own snippets, named `e2e ... <timestamp>`, and delete them after each test, so they don't
+depend on what the user already has. Selectors are `data-testid` attributes: keep them when you change
+a component.
+
+### Variables
+
+| Variable | Required | What it is |
+|----------|----------|------------|
+| `AUTH0_USERNAME` | yes | Test user of the Username-Password connection, without MFA |
+| `AUTH0_PASSWORD` | yes | Its password |
+| `FRONTEND_URL` | no | The UI under test. Default `http://localhost:5173` (`npm run dev`) |
+| `AUTH0_DOMAIN` | no | Auth0 tenant. Default: `VITE_AUTH0_DOMAIN`, or what the deployed UI's `/config.js` says |
+
+Put them in a `.env` (git-ignored, never commit it) or export them; each one also works with the
+`CYPRESS_` prefix (`CYPRESS_AUTH0_PASSWORD`).
+
+### Run them locally
+
+Against your branch: `npm run dev` with the `.env.local` of [Backend and Auth0](#backend-and-auth0)
+and `VITE_API_PROXY_TARGET=https://los-implementadores-dev.duckdns.org` (the services and data of dev),
+then, in another terminal:
 
 ```bash
-npm run cypress
+AUTH0_DOMAIN=<the VITE_AUTH0_DOMAIN> npx cypress run
 ```
+
+Against what dev serves, nothing else to start (the deployed UI must already have the `data-testid`
+the tests use):
+
+```bash
+FRONTEND_URL=https://los-implementadores-dev.duckdns.org npx cypress run
+```
+
+`npm run cypress` opens the interactive runner instead. One spec: `npx cypress run --spec cypress/e2e/home.cy.ts`.
+Screenshots of failures land in `cypress/screenshots/` (git-ignored).
+
+### In the CI
+
+`.github/workflows/e2e.yml` runs every spec on every PR to `main` (the release PR `dev` -> `main`) and
+by hand (**Actions > E2E > Run workflow**, choosing the branch). It tests the UI of that commit: the
+runner serves it with Vite (`VITE_API_PROXY_TARGET` to dev, as locally), with the services and Auth0 of
+dev, so a release is checked before it reaches `main` and without waiting for a deploy. It is not part
+of `ci-cd.yml` and the ruleset doesn't require it, so it never blocks `Lint & Build`.
+
+It reads from the `dev` environment of this repository:
+
+- secrets `E2E_AUTH0_USERNAME` and `E2E_AUTH0_PASSWORD`: the test user;
+- variables `VITE_AUTH0_DOMAIN`, `VITE_AUTH0_CLIENT_ID`, `VITE_AUTH0_AUDIENCE`: the Auth0 SPA of dev
+  (its callbacks must include `http://localhost:5173`);
+- variable `E2E_API_URL` (optional): whose services to use, dev's URL by default.
+
+Runs never overlap (they share the test user). A PR from a fork gets no secrets, so the job is skipped
+there. A failure uploads the screenshots as the `cypress-screenshots` artifact.
 
 ## Backend and Auth0
 
@@ -120,6 +181,7 @@ The adapter is `src/utils/api/realSnippetOperations.ts` (it implements `SnippetO
 | format | `POST /api/format` | printscript |
 | lint and format rules | `GET/PUT /api/rules/lint`, `GET/PUT /api/rules/format` | printscript |
 | search users | `GET /api/permissions/users?name=&page=&page_size=` (page starts at 0) | permissions |
+| authors' names (the Author column shows the name or email, not the Auth0 id) | `GET /api/permissions/users/lookup?id=&id=` | permissions |
 | share | `POST /api/permissions/shares`, then `GET /api/snippets/{id}` | permissions, snippets |
 | run a snippet, typing its inputs (US 10) | WebSocket `/api/snippets/{id}/run` (`src/utils/api/interactiveRun.ts`) | snippets, which runs it in printscript |
 

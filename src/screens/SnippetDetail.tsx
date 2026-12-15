@@ -121,45 +121,45 @@ export const SnippetDetail = (props: SnippetDetailProps) => {
   }
 
   return (
-      <Box p={4} minWidth={'60vw'}>
+      <Box p={4} minWidth={'60vw'} data-testid="snippet-detail">
         <Box width={'100%'} p={2} display={'flex'} justifyContent={'flex-end'}>
-          <CloseIcon style={{cursor: "pointer"}} onClick={handleCloseModal}/>
+          <CloseIcon style={{cursor: "pointer"}} onClick={handleCloseModal} data-testid="close-snippet-detail"/>
         </Box>
         {
           isLoading ? (<>
             <Typography fontWeight={"bold"} mb={2} variant="h4">Loading...</Typography>
             <CircularProgress/>
           </>) : <>
-            <Typography variant="h4" fontWeight={"bold"}>{snippet?.name ?? "Snippet"}</Typography>
+            <Typography variant="h4" fontWeight={"bold"} data-testid="snippet-detail-name">{snippet?.name ?? "Snippet"}</Typography>
             <Box display="flex" flexDirection="row" gap="8px" padding="8px">
               <Tooltip title={"Share"}>
-                <IconButton onClick={() => setShareModalOppened(true)}>
+                <IconButton onClick={() => setShareModalOppened(true)} data-testid="share-snippet-button">
                   <Share/>
                 </IconButton>
               </Tooltip>
               <Tooltip title={"Test"}>
-                <IconButton onClick={() => setTestModalOpened(true)}>
+                <IconButton onClick={() => setTestModalOpened(true)} data-testid="test-snippet-button">
                   <BugReport/>
                 </IconButton>
               </Tooltip>
               <DownloadButton snippet={snippet}/>
               <Tooltip title={runSnippet ? "Stop run" : "Run (the saved version)"}>
-                <IconButton onClick={() => setRunSnippet(!runSnippet)}>
+                <IconButton onClick={() => setRunSnippet(!runSnippet)} data-testid="run-snippet-button">
                   {runSnippet ? <StopRounded/> : <PlayArrow/>}
                 </IconButton>
               </Tooltip>
               <Tooltip title={"Format"}>
-                <IconButton onClick={() => formatSnippet({content: code, version: snippet?.version}, {onError: (error) => createSnackbar('error', error.message)})} disabled={isFormatLoading}>
+                <IconButton onClick={() => formatSnippet({content: code, version: snippet?.version}, {onError: (error) => createSnackbar('error', error.message)})} disabled={isFormatLoading} data-testid="format-snippet-button">
                   <ReadMoreIcon />
                 </IconButton>
               </Tooltip>
               <Tooltip title={"Save changes"}>
-                <IconButton color={"primary"} onClick={() => updateSnippet({id: id, updateSnippet: {content: code}}, {onError: (error) => createSnackbar('error', error.message)})} disabled={isUpdateSnippetLoading || snippet?.content === code} >
+                <IconButton color={"primary"} onClick={() => updateSnippet({id: id, updateSnippet: {content: code}}, {onError: (error) => createSnackbar('error', error.message)})} disabled={isUpdateSnippetLoading || snippet?.content === code} data-testid="save-snippet-button">
                   <Save />
                 </IconButton>
               </Tooltip>
               <Tooltip title={"Delete"}>
-                <IconButton onClick={() => setDeleteConfirmationModalOpen(true)} >
+                <IconButton onClick={() => setDeleteConfirmationModalOpen(true)} data-testid="delete-snippet-button">
                   <Delete color={"error"} />
                 </IconButton>
               </Tooltip>
@@ -169,6 +169,7 @@ export const SnippetDetail = (props: SnippetDetailProps) => {
                 <Editor
                     value={code}
                     padding={10}
+                    data-testid="snippet-detail-editor"
                     onValueChange={(code) => setCode(code)}
                     highlight={(code) => highlight(code, languages.js, "javascript")}
                     maxLength={1000}

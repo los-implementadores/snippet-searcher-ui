@@ -22,6 +22,7 @@ import {
   BackendTestCase,
   BackendTestRunResult,
   BackendUpdateSnippet,
+  BackendUserLookup,
   BackendUsersPage,
 } from "./backendTypes.ts";
 import {
@@ -34,7 +35,11 @@ import {
   toTestCase,
   toTestCaseDefinition,
   versionFor,
+  withAuthorNames,
 } from "./mappers.ts";
+
+/** The most ids `GET /permissions/users/lookup` takes. */
+const AUTHOR_LOOKUP_LIMIT = 50
 
 export type TokenProvider = () => Promise<string>
 
@@ -65,6 +70,8 @@ export class RealSnippetOperations implements SnippetOperations {
   private readonly getToken: TokenProvider
   private readonly defaultLanguageVersion: string
   private languages?: Promise<BackendLanguage[]>
+  /** Authors' names already looked up, by `sub`: the list doesn't ask again for the same author. */
+  private readonly authorNames = new Map<string, string>()
 
   constructor({baseUrl, getToken, defaultLanguageVersion}: RealSnippetOperationsOptions) {
     this.defaultLanguageVersion = defaultLanguageVersion
@@ -89,7 +96,8 @@ export class RealSnippetOperations implements SnippetOperations {
       }),
       this.getLanguages(),
     ])
-    return toPaginatedSnippets(response.data, languages)
+    const snippets = toPaginatedSnippets(response.data, languages)
+    return {...snippets, snippets: await this.withAuthorNames(snippets.snippets)}
   }
 
   async createSnippet(createSnippet: CreateSnippet): Promise<Snippet> {
@@ -106,7 +114,9 @@ export class RealSnippetOperations implements SnippetOperations {
 
   async getSnippetById(id: string): Promise<Snippet | undefined> {
     const snippet = await this.fetchSnippet(id)
-    return snippet && toSnippet(snippet, await this.getLanguages())
+    if (!snippet) return undefined
+    const [named] = await this.withAuthorNames([toSnippet(snippet, await this.getLanguages())])
+    return named
   }
 
   async updateSnippetById(id: string, updateSnippet: UpdateSnippet): Promise<Snippet> {
@@ -238,6 +248,28 @@ export class RealSnippetOperations implements SnippetOperations {
   }
 
   // --- helpers -----------------------------------------------------------------------------------
+
+  /**
+   * `GET /permissions/users/lookup?id=…&id=…`: each author's name instead of their Auth0 `sub`, asking
+   * only for the authors not looked up yet (up to 50 per request). If permissions fails, the snippets
+   * still load, with the `sub` of those authors.
+   */
+  private async withAuthorNames(snippets: Snippet[]): Promise<Snippet[]> {
+    const unknown = [...new Set(snippets.map(snippet => snippet.author))]
+        .filter(id => id && !this.authorNames.has(id))
+    for (let start = 0; start < unknown.length; start += AUTHOR_LOOKUP_LIMIT) {
+      const ids = unknown.slice(start, start + AUTHOR_LOOKUP_LIMIT)
+      try {
+        const {data} = await this.http.get<BackendUserLookup>("/permissions/users/lookup", {
+          params: new URLSearchParams(ids.map(id => ["id", id])),
+        })
+        data.users.forEach(user => this.authorNames.set(user.id, user.name))
+      } catch (error) {
+        console.warn("Could not look up the snippets' authors", error)
+      }
+    }
+    return withAuthorNames(snippets, this.authorNames)
+  }
 
   /** `undefined` when the snippet doesn't exist or the caller can't read it (both are 404). */
   private async fetchSnippet(id: string): Promise<BackendSnippetDetail | undefined> {
