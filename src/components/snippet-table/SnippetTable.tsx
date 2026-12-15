@@ -110,14 +110,14 @@ export const SnippetTable = (props: SnippetTableProps) => {
             <InputBase
                 sx={{ml: 1, flex: 1}}
                 placeholder="Search by name"
-                inputProps={{'aria-label': 'search'}}
+                inputProps={{'aria-label': 'search', 'data-testid': 'snippet-search'}}
                 onChange={e => handleSearchSnippet(e.target.value)}
             />
             <IconButton type="button" sx={{p: '10px'}} aria-label="search">
               <Search/>
             </IconButton>
           </Box>
-          <Button ref={popoverRef} variant="contained" disableRipple sx={{boxShadow: 0}}
+          <Button ref={popoverRef} variant="contained" disableRipple sx={{boxShadow: 0}} data-testid="add-snippet-button"
                   onClick={() => setPopoverMenuOpened(true)}>
             <Add/>
             Add Snippet
@@ -173,7 +173,7 @@ export const SnippetTable = (props: SnippetTableProps) => {
             </Tooltip>
           </Box>
         </Box>
-        <Table size="medium" sx={{borderSpacing: "0 10px", borderCollapse: "separate"}}>
+        <Table size="medium" sx={{borderSpacing: "0 10px", borderCollapse: "separate"}} data-testid="snippet-table">
           <TableHead>
             <TableRow sx={{fontWeight: 'bold'}}>
               <StyledTableCell sx={{fontWeight: "bold"}}>Name</StyledTableCell>
@@ -208,8 +208,8 @@ export const SnippetTable = (props: SnippetTableProps) => {
         <AddSnippetModal defaultSnippet={snippet} open={addModalOpened}
                          onClose={() => setAddModalOpened(false)}/>
         <Menu anchorEl={popoverRef.current} open={popoverMenuOpened} onClick={handleClickMenu}>
-          <MenuItem onClick={() => setAddModalOpened(true)}>Create snippet</MenuItem>
-          <MenuItem onClick={() => inputRef?.current?.click()}>Load snippet from file</MenuItem>
+          <MenuItem onClick={() => setAddModalOpened(true)} data-testid="create-snippet-option">Create snippet</MenuItem>
+          <MenuItem onClick={() => inputRef?.current?.click()} data-testid="load-snippet-option">Load snippet from file</MenuItem>
         </Menu>
         <input hidden type={"file"} ref={inputRef} multiple={false} data-testid={"upload-file-input"}
                onChange={e => handleLoadSnippet(e?.target)}/>

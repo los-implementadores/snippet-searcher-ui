@@ -5,7 +5,7 @@ import FormattingRulesList from "../components/formatting-rules/FormattingRulesL
 
 const RulesScreen = () => {
     return (
-        <Box display={"flex"} flexDirection={"column"}>
+        <Box display={"flex"} flexDirection={"column"} data-testid="rules-screen">
             <Typography variant={"h3"}>
                 Rules
             </Typography>

@@ -88,6 +88,7 @@ export const SnippetExecution = ({snippetId, running, onStopped}: SnippetExecuti
           <Editor
               value={code}
               padding={10}
+              data-testid="snippet-output"
               onValueChange={() => undefined}
               readOnly
               highlight={(code) => highlight(code, languages.js, 'javascript')}
@@ -106,9 +107,9 @@ export const SnippetExecution = ({snippetId, running, onStopped}: SnippetExecuti
             fullWidth
         />
         {status.kind === "finished" && (status.error
-            ? <Alert severity="error">{status.error.rule}: {status.error.message}</Alert>
-            : <Alert severity="success">Finished</Alert>)}
-        {status.kind === "failed" && <Alert severity="warning">{status.reason}</Alert>}
+            ? <Alert severity="error" data-testid="run-status">{status.error.rule}: {status.error.message}</Alert>
+            : <Alert severity="success" data-testid="run-status">Finished</Alert>)}
+        {status.kind === "failed" && <Alert severity="warning" data-testid="run-status">{status.reason}</Alert>}
       </>
   )
 }

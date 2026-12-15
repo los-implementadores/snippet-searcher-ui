@@ -1,0 +1,69 @@
+name: E2E
+
+# Cypress against the deployed dev environment, run by hand (Actions > E2E > Run workflow). It is a
+# workflow of its own: it never runs on a PR and the ruleset doesn't require it, so it can't block
+# "Lint & Build". It runs against what dev serves now, so start it once the deploy you want to test
+# is up. The tests log in through Auth0 as a test user and create (then delete) their own snippets.
+#
+# Environment `dev` of this repository:
+# - secrets E2E_AUTH0_USERNAME, E2E_AUTH0_PASSWORD: a user of the Username-Password connection,
+#   without MFA.
+# - variable E2E_FRONTEND_URL (optional): the UI to test, https://los-implementadores-dev.duckdns.org
+#   by default.
+on:
+  workflow_dispatch:
+
+concurrency:
+  # Two runs at once would log in and create snippets as the same user.
+  group: e2e-dev
+  cancel-in-progress: false
+
+jobs:
+  cypress:
+    name: Cypress (dev)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: dev
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+
+      - name: Check the credentials
+        env:
+          AUTH0_USERNAME: ${{ secrets.E2E_AUTH0_USERNAME }}
+          AUTH0_PASSWORD: ${{ secrets.E2E_AUTH0_PASSWORD }}
+        run: |
+          if [ -z "$AUTH0_USERNAME" ] || [ -z "$AUTH0_PASSWORD" ]; then
+            echo "::error::Set the secrets E2E_AUTH0_USERNAME and E2E_AUTH0_PASSWORD in the environment dev"
+            exit 1
+          fi
+
+      - name: Run Cypress
+        # Installs the dependencies with the Cypress binary (cached) and runs every spec headless.
+        uses: cypress-io/github-action@v6
+        with:
+          browser: chrome
+        env:
+          FRONTEND_URL: ${{ vars.E2E_FRONTEND_URL || 'https://los-implementadores-dev.duckdns.org' }}
+          CYPRESS_AUTH0_USERNAME: ${{ secrets.E2E_AUTH0_USERNAME }}
+          CYPRESS_AUTH0_PASSWORD: ${{ secrets.E2E_AUTH0_PASSWORD }}
+
+      - name: Upload screenshots of the failures
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cypress-screenshots
+          path: cypress/screenshots
+          if-no-files-found: ignore
+          retention-days: 7

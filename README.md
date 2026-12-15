@@ -97,13 +97,68 @@ The image is nginx (port 80) serving `dist/`:
 - `/healthz` answers 200, for the Swarm healthcheck.
 - `/api/**` is not handled here: the nginx of the stack (`snippet-searcher-infra`) sends it to each service.
 
-## Cypress
+## E2E tests (Cypress)
 
-To start cypress, make sure that the UI is running and enter: 
+`cypress/e2e/` tests the UI end to end, with the real services and Auth0's real login:
+
+| Spec | What it checks |
+|------|----------------|
+| `protectedRoutes.cy.ts` | without a session, `/` and `/rules` go to Auth0's login; logged in, both pages open |
+| `home.cy.ts` | the list renders, shows the user's snippets and finds them by name |
+| `addSnippet.cy.ts` | create a snippet from the editor and from a file (`POST /api/snippets` → 201) |
+| `snippetDetail.cy.ts` | open a snippet, save a change, format it, run it (output and "Finished") and delete it |
+
+Each test logs in through Auth0's Universal Login (`cy.origin`) as a test user, accepting the
+"Authorize App" screen when Auth0 shows it (always on `localhost`). The Auth0 SDK keeps the token in
+memory, so a page reload would ask Auth0 for a new one without the login page, which Auth0 refuses on
+`localhost`: after the login, tests move through the app with its links, never with `cy.visit`. They
+create their own snippets, named `e2e ... <timestamp>`, and delete them after each test, so they don't
+depend on what the user already has. Selectors are `data-testid` attributes: keep them when you change
+a component.
+
+### Variables
+
+| Variable | Required | What it is |
+|----------|----------|------------|
+| `AUTH0_USERNAME` | yes | Test user of the Username-Password connection, without MFA |
+| `AUTH0_PASSWORD` | yes | Its password |
+| `FRONTEND_URL` | no | The UI under test. Default `http://localhost:5173` (`npm run dev`) |
+| `AUTH0_DOMAIN` | no | Auth0 tenant. Default: `VITE_AUTH0_DOMAIN`, or what the deployed UI's `/config.js` says |
+
+Put them in a `.env` (git-ignored, never commit it) or export them; each one also works with the
+`CYPRESS_` prefix (`CYPRESS_AUTH0_PASSWORD`).
+
+### Run them locally
+
+Against your branch: `npm run dev` with the `.env.local` of [Backend and Auth0](#backend-and-auth0)
+and `VITE_API_PROXY_TARGET=https://los-implementadores-dev.duckdns.org` (the services and data of dev),
+then, in another terminal:
 
 ```bash
-npm run cypress
+AUTH0_DOMAIN=<the VITE_AUTH0_DOMAIN> npx cypress run
 ```
+
+Against what dev serves, nothing else to start (the deployed UI must already have the `data-testid`
+the tests use):
+
+```bash
+FRONTEND_URL=https://los-implementadores-dev.duckdns.org npx cypress run
+```
+
+`npm run cypress` opens the interactive runner instead. One spec: `npx cypress run --spec cypress/e2e/home.cy.ts`.
+Screenshots of failures land in `cypress/screenshots/` (git-ignored).
+
+### In the CI
+
+`.github/workflows/e2e.yml` runs every spec against dev, by hand: **Actions > E2E > Run workflow**. It is
+not part of `ci-cd.yml` and the ruleset doesn't require it, so it never blocks a PR or `Lint & Build`.
+It reads from the `dev` environment of this repository:
+
+- secrets `E2E_AUTH0_USERNAME` and `E2E_AUTH0_PASSWORD`: the test user;
+- variable `E2E_FRONTEND_URL` (optional): the UI to test, dev's URL by default.
+
+It tests what dev serves at that moment, so run it once the deploy you want to check is up. A failure
+uploads the screenshots as the `cypress-screenshots` artifact.
 
 ## Backend and Auth0
 

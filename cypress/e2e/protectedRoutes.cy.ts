@@ -1,37 +1,31 @@
-import {AUTH0_USERNAME,AUTH0_PASSWORD} from "../../src/utils/constants";
+import {auth0Origin} from "../support/auth-provider-commands/auth0";
 
-describe('Protected routes test', () => {
-  it('should redirect to login when accessing a protected route unauthenticated', () => {
-    // Visit the protected route
-    cy.visit('/');
+// Every page requires login (`withAuthenticationRequired`): without a session the UI sends the user
+// to Auth0's Universal Login, and after logging in they come back to the UI.
+describe("Protected routes", () => {
+  ["/", "/rules"].forEach(path => {
+    it(`redirects ${path} to the Auth0 login when not logged in`, () => {
+      auth0Origin().then(origin => {
+        cy.visit(path)
+        cy.origin(origin, () => {
+          cy.location("pathname").should("eq", "/u/login")
+          cy.get("input#username").should("be.visible")
+          cy.get("input#password").should("be.visible")
+        })
+      })
+    })
+  })
 
-    cy.wait(1000)
+  it("lets a logged-in user into every page", () => {
+    cy.loginToAuth0()
+    cy.get("[data-testid=snippet-table]").should("be.visible")
 
-    // Check if the URL is redirected to the login page
-    cy.url().should('include', '/login');
-  });
+    cy.get("[data-testid=nav-rules]").click()
+    cy.location("pathname").should("eq", "/rules")
+    cy.get("[data-testid=rules-screen]").should("be.visible")
 
-  it('should display login content', () => {
-    // Visit the login page
-    cy.visit('/login');
-
-    // Look for text that is likely to appear on a login page
-    cy.contains('Log in').should('exist');
-    cy.contains('Password').should('exist'); // Adjust the text based on actual content
-  });
-
-  it('should not redirect to login when the user is already authenticated', () => {
-    cy.loginToAuth0(
-        AUTH0_USERNAME,
-        AUTH0_PASSWORD
-    )
-
-    cy.visit('/');
-
-    cy.wait(1000)
-
-    // Check if the URL is redirected to the login page
-    cy.url().should('not.include', '/login');
-  });
-
+    cy.get("[data-testid=nav-snippets]").click()
+    cy.location("pathname").should("eq", "/")
+    cy.get("[data-testid=snippet-table]").should("be.visible")
+  })
 })

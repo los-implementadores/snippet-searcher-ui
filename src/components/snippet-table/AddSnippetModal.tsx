@@ -72,7 +72,7 @@ export const AddSnippetModal = ({open, onClose, defaultSnippet}: {
                     </Typography>
                     <Button disabled={!snippetName || !code || !language || loadingSnippet} variant="contained"
                             disableRipple
-                            sx={{boxShadow: 0}} onClick={handleCreateSnippet}>
+                            sx={{boxShadow: 0}} onClick={handleCreateSnippet} data-testid="add-snippet-save">
                         <Box pr={1} display={"flex"} alignItems={"center"} justifyContent={"center"}>
                             {loadingSnippet ? <CircularProgress size={24}/> : <Save/>}
                         </Box>
@@ -87,6 +87,7 @@ export const AddSnippetModal = ({open, onClose, defaultSnippet}: {
             }}>
                 <InputLabel htmlFor="name">Name</InputLabel>
                 <Input onChange={e => setSnippetName(e.target.value)} value={snippetName} id="name"
+                       inputProps={{'data-testid': 'add-snippet-name'}}
                        sx={{width: '50%'}}/>
             </Box>
             <Box sx={{
