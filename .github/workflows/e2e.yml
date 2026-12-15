@@ -63,7 +63,7 @@ jobs:
         with:
           # Vite listens on IPv4 and IPv6: on the runner `localhost` may resolve to either, and the
           # wait-on check of the action gives up at once on a refused IPv6 socket.
-          start: npx vite --host :: --port 5173 --strictPort
+          start: "npx vite --host :: --port 5173 --strictPort"
           wait-on: http://127.0.0.1:5173
           wait-on-timeout: 120
         env:
