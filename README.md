@@ -150,15 +150,21 @@ Screenshots of failures land in `cypress/screenshots/` (git-ignored).
 
 ### In the CI
 
-`.github/workflows/e2e.yml` runs every spec against dev, by hand: **Actions > E2E > Run workflow**. It is
-not part of `ci-cd.yml` and the ruleset doesn't require it, so it never blocks a PR or `Lint & Build`.
+`.github/workflows/e2e.yml` runs every spec on every PR to `main` (the release PR `dev` -> `main`) and
+by hand (**Actions > E2E > Run workflow**, choosing the branch). It tests the UI of that commit: the
+runner serves it with Vite (`VITE_API_PROXY_TARGET` to dev, as locally), with the services and Auth0 of
+dev, so a release is checked before it reaches `main` and without waiting for a deploy. It is not part
+of `ci-cd.yml` and the ruleset doesn't require it, so it never blocks `Lint & Build`.
+
 It reads from the `dev` environment of this repository:
 
 - secrets `E2E_AUTH0_USERNAME` and `E2E_AUTH0_PASSWORD`: the test user;
-- variable `E2E_FRONTEND_URL` (optional): the UI to test, dev's URL by default.
+- variables `VITE_AUTH0_DOMAIN`, `VITE_AUTH0_CLIENT_ID`, `VITE_AUTH0_AUDIENCE`: the Auth0 SPA of dev
+  (its callbacks must include `http://localhost:5173`);
+- variable `E2E_API_URL` (optional): whose services to use, dev's URL by default.
 
-It tests what dev serves at that moment, so run it once the deploy you want to check is up. A failure
-uploads the screenshots as the `cypress-screenshots` artifact.
+Runs never overlap (they share the test user). A PR from a fork gets no secrets, so the job is skipped
+there. A failure uploads the screenshots as the `cypress-screenshots` artifact.
 
 ## Backend and Auth0
 

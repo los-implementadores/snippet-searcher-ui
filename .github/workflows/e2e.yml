@@ -1,16 +1,22 @@
 name: E2E
 
-# Cypress against the deployed dev environment, run by hand (Actions > E2E > Run workflow). It is a
-# workflow of its own: it never runs on a PR and the ruleset doesn't require it, so it can't block
-# "Lint & Build". It runs against what dev serves now, so start it once the deploy you want to test
-# is up. The tests log in through Auth0 as a test user and create (then delete) their own snippets.
+# Cypress against the UI of this commit, served by Vite in the runner, with the services and the
+# Auth0 tenant of dev: VITE_API_PROXY_TARGET forwards /api to dev, as `npm run dev` does locally. So a
+# release is tested before it reaches main, without waiting for a deploy. It runs on every PR to main
+# (the release PR dev -> main) and by hand (Actions > E2E > Run workflow, any branch).
+#
+# It is a workflow of its own and the ruleset doesn't require it: it never blocks "Lint & Build".
+# The tests log in through Auth0 as a test user and create (then delete) their own snippets in dev.
 #
 # Environment `dev` of this repository:
 # - secrets E2E_AUTH0_USERNAME, E2E_AUTH0_PASSWORD: a user of the Username-Password connection,
 #   without MFA.
-# - variable E2E_FRONTEND_URL (optional): the UI to test, https://los-implementadores-dev.duckdns.org
-#   by default.
+# - variables VITE_AUTH0_DOMAIN, VITE_AUTH0_CLIENT_ID, VITE_AUTH0_AUDIENCE: the Auth0 SPA of dev,
+#   which must allow http://localhost:5173 as callback.
+# - variable E2E_API_URL (optional): the environment whose services are used, dev's URL by default.
 on:
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 concurrency:
@@ -20,7 +26,9 @@ concurrency:
 
 jobs:
   cypress:
-    name: Cypress (dev)
+    name: Cypress
+    # A PR from a fork gets no secrets: it can't log in.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment: dev
@@ -50,12 +58,21 @@ jobs:
           fi
 
       - name: Run Cypress
-        # Installs the dependencies with the Cypress binary (cached) and runs every spec headless.
+        # Installs the dependencies with the Cypress binary (cached), starts the UI and runs every spec.
         uses: cypress-io/github-action@v6
         with:
-          browser: chrome
+          start: npx vite --port 5173 --strictPort
+          wait-on: http://localhost:5173
+          wait-on-timeout: 120
         env:
-          FRONTEND_URL: ${{ vars.E2E_FRONTEND_URL || 'https://los-implementadores-dev.duckdns.org' }}
+          # The UI under test (Vite reads the VITE_* from the environment).
+          VITE_AUTH0_DOMAIN: ${{ vars.VITE_AUTH0_DOMAIN }}
+          VITE_AUTH0_CLIENT_ID: ${{ vars.VITE_AUTH0_CLIENT_ID }}
+          VITE_AUTH0_AUDIENCE: ${{ vars.VITE_AUTH0_AUDIENCE }}
+          VITE_API_PROXY_TARGET: ${{ vars.E2E_API_URL || 'https://los-implementadores-dev.duckdns.org' }}
+          # The tests.
+          FRONTEND_URL: http://localhost:5173
+          AUTH0_DOMAIN: ${{ vars.VITE_AUTH0_DOMAIN }}
           CYPRESS_AUTH0_USERNAME: ${{ secrets.E2E_AUTH0_USERNAME }}
           CYPRESS_AUTH0_PASSWORD: ${{ secrets.E2E_AUTH0_PASSWORD }}
 
