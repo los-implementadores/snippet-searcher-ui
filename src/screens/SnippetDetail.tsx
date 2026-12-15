@@ -20,6 +20,7 @@ import ReadMoreIcon from '@mui/icons-material/ReadMore';
 import {queryClient} from "../App.tsx";
 import {DeleteConfirmationModal} from "../components/snippet-detail/DeleteConfirmationModal.tsx";
 import {useSnackbarContext} from "../contexts/snackbarContext.tsx";
+import {useIsSnippetOwner} from "../utils/currentUser.ts";
 
 type SnippetDetailProps = {
   id: string;
@@ -90,6 +91,8 @@ export const SnippetDetail = (props: SnippetDetailProps) => {
 
   const {createSnackbar} = useSnackbarContext()
   const {data: snippet, isLoading} = useGetSnippetById(id);
+  // The users it was shared with can read it and run it and its tests; the rest is the owner's.
+  const isOwner = useIsSnippetOwner(snippet);
   const {mutate: shareSnippet, isLoading: loadingShare} = useShareSnippet()
   const {mutate: formatSnippet, isLoading: isFormatLoading, data: formatSnippetData} = useFormatSnippet()
   const {mutate: updateSnippet, isLoading: isUpdateSnippetLoading} = useUpdateSnippetById({onSuccess: () => {
@@ -132,11 +135,13 @@ export const SnippetDetail = (props: SnippetDetailProps) => {
           </>) : <>
             <Typography variant="h4" fontWeight={"bold"} data-testid="snippet-detail-name">{snippet?.name ?? "Snippet"}</Typography>
             <Box display="flex" flexDirection="row" gap="8px" padding="8px">
-              <Tooltip title={"Share"}>
-                <IconButton onClick={() => setShareModalOppened(true)} data-testid="share-snippet-button">
-                  <Share/>
-                </IconButton>
-              </Tooltip>
+              {isOwner && (
+                <Tooltip title={"Share"}>
+                  <IconButton onClick={() => setShareModalOppened(true)} data-testid="share-snippet-button">
+                    <Share/>
+                  </IconButton>
+                </Tooltip>
+              )}
               <Tooltip title={"Test"}>
                 <IconButton onClick={() => setTestModalOpened(true)} data-testid="test-snippet-button">
                   <BugReport/>
@@ -153,16 +158,18 @@ export const SnippetDetail = (props: SnippetDetailProps) => {
                   <ReadMoreIcon />
                 </IconButton>
               </Tooltip>
-              <Tooltip title={"Save changes"}>
-                <IconButton color={"primary"} onClick={() => updateSnippet({id: id, updateSnippet: {content: code}}, {onError: (error) => createSnackbar('error', error.message)})} disabled={isUpdateSnippetLoading || snippet?.content === code} data-testid="save-snippet-button">
-                  <Save />
-                </IconButton>
-              </Tooltip>
-              <Tooltip title={"Delete"}>
-                <IconButton onClick={() => setDeleteConfirmationModalOpen(true)} data-testid="delete-snippet-button">
-                  <Delete color={"error"} />
-                </IconButton>
-              </Tooltip>
+              {isOwner && (<>
+                <Tooltip title={"Save changes"}>
+                  <IconButton color={"primary"} onClick={() => updateSnippet({id: id, updateSnippet: {content: code}}, {onError: (error) => createSnackbar('error', error.message)})} disabled={isUpdateSnippetLoading || snippet?.content === code} data-testid="save-snippet-button">
+                    <Save />
+                  </IconButton>
+                </Tooltip>
+                <Tooltip title={"Delete"}>
+                  <IconButton onClick={() => setDeleteConfirmationModalOpen(true)} data-testid="delete-snippet-button">
+                    <Delete color={"error"} />
+                  </IconButton>
+                </Tooltip>
+              </>)}
             </Box>
             <Box display={"flex"} gap={2}>
               <Bòx flex={1} height={"fit-content"} overflow={"none"} minHeight={"500px"} bgcolor={'black'} color={'white'} code={code}>
@@ -190,7 +197,7 @@ export const SnippetDetail = (props: SnippetDetailProps) => {
         <ShareSnippetModal loading={loadingShare || isLoading} open={shareModalOppened}
                            onClose={() => setShareModalOppened(false)}
                            onShare={handleShareSnippet}/>
-        <TestSnippetModal snippetId={id} open={testModalOpened} onClose={() => setTestModalOpened(false)}/>
+        <TestSnippetModal snippetId={id} open={testModalOpened} onClose={() => setTestModalOpened(false)} canEdit={isOwner}/>
         <DeleteConfirmationModal open={deleteConfirmationModalOpen} onClose={() => setDeleteConfirmationModalOpen(false)} id={snippet?.id ?? ""} setCloseDetails={handleCloseModal} />
       </Box>
   );
