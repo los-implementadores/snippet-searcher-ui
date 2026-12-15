@@ -61,8 +61,10 @@ jobs:
         # Installs the dependencies with the Cypress binary (cached), starts the UI and runs every spec.
         uses: cypress-io/github-action@v6
         with:
-          start: npx vite --port 5173 --strictPort
-          wait-on: http://localhost:5173
+          # Vite listens on IPv4 and IPv6: on the runner `localhost` may resolve to either, and the
+          # wait-on check of the action gives up at once on a refused IPv6 socket.
+          start: npx vite --host :: --port 5173 --strictPort
+          wait-on: http://127.0.0.1:5173
           wait-on-timeout: 120
         env:
           # The UI under test (Vite reads the VITE_* from the environment).
