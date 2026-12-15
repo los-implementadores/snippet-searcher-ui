@@ -57,32 +57,52 @@ jobs:
             exit 1
           fi
 
-      - name: Run Cypress
-        # Installs the dependencies with the Cypress binary (cached), starts the UI and runs every spec.
-        uses: cypress-io/github-action@v6
+      - name: Cache the Cypress binary
+        uses: actions/cache@v4
         with:
-          # Vite listens on IPv4 and IPv6: on the runner `localhost` may resolve to either, and the
-          # wait-on check of the action gives up at once on a refused IPv6 socket.
-          start: "npx vite --host :: --port 5173 --strictPort"
-          wait-on: http://127.0.0.1:5173
-          wait-on-timeout: 120
+          path: ~/.cache/Cypress
+          key: cypress-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+
+      - name: Install dependencies
+        # With the Cypress binary (from the cache when the lock file didn't change).
+        run: npm ci
+
+      - name: Start the UI
+        # The UI of this commit, its /api proxied to dev. Started here and waited for with curl: the
+        # wait-on of cypress-io/github-action gave up at once on the runner.
         env:
-          # The UI under test (Vite reads the VITE_* from the environment).
           VITE_AUTH0_DOMAIN: ${{ vars.VITE_AUTH0_DOMAIN }}
           VITE_AUTH0_CLIENT_ID: ${{ vars.VITE_AUTH0_CLIENT_ID }}
           VITE_AUTH0_AUDIENCE: ${{ vars.VITE_AUTH0_AUDIENCE }}
           VITE_API_PROXY_TARGET: ${{ vars.E2E_API_URL || 'https://los-implementadores-dev.duckdns.org' }}
-          # The tests.
+        run: |
+          nohup npx vite --host :: --port 5173 --strictPort > vite.log 2>&1 &
+          for attempt in $(seq 1 60); do
+            if curl -sf -o /dev/null http://localhost:5173; then
+              echo "The UI answers after ${attempt} attempts"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::The UI didn't start in 2 minutes"
+          cat vite.log
+          exit 1
+
+      - name: Run Cypress
+        env:
           FRONTEND_URL: http://localhost:5173
           AUTH0_DOMAIN: ${{ vars.VITE_AUTH0_DOMAIN }}
           CYPRESS_AUTH0_USERNAME: ${{ secrets.E2E_AUTH0_USERNAME }}
           CYPRESS_AUTH0_PASSWORD: ${{ secrets.E2E_AUTH0_PASSWORD }}
+        run: npx cypress run
 
       - name: Upload screenshots of the failures
         if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: cypress-screenshots
-          path: cypress/screenshots
+          path: |
+            cypress/screenshots
+            vite.log
           if-no-files-found: ignore
           retention-days: 7
