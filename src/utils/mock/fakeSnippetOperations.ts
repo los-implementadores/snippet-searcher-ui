@@ -1,5 +1,5 @@
 import {SnippetOperations} from '../snippetOperations'
-import {FakeSnippetStore} from './fakeSnippetStore'
+import {FAKE_USER_ID, FakeSnippetStore} from './fakeSnippetStore'
 import {CreateSnippet, DEFAULT_SNIPPET_SORT, PaginatedSnippets, Snippet, SnippetFile, SnippetListFilters, UpdateSnippet} from '../snippet'
 import autoBind from 'auto-bind'
 import {PaginatedUsers} from "../users.ts";
@@ -29,13 +29,14 @@ export class FakeSnippetOperations implements SnippetOperations {
     })
   }
 
-  /** Filters by name, language and compliance, and sorts, like snippets does. Every fake snippet is the user's own. */
+  /** Filters by relation, name, language and compliance, and sorts, like snippets does. */
   listSnippetDescriptors(page: number, pageSize: number, filters: SnippetListFilters = {}): Promise<PaginatedSnippets> {
     const name = filters.name?.trim().toLowerCase()
     const {field, direction} = filters.sort ?? DEFAULT_SNIPPET_SORT
     const key = (snippet: Snippet) => String(field === 'name' || field === 'language' || field === 'compliance' ? snippet[field] : snippet.name)
     const matching = this.fakeStore.listSnippetDescriptors()
-        .filter(() => filters.relation !== 'shared')
+        .filter(snippet => filters.relation !== 'owned' || snippet.ownerId === FAKE_USER_ID)
+        .filter(snippet => filters.relation !== 'shared' || snippet.ownerId !== FAKE_USER_ID)
         .filter(snippet => !name || snippet.name.toLowerCase().includes(name))
         .filter(snippet => !filters.language || snippet.language === filters.language)
         .filter(snippet => !filters.compliance || snippet.compliance === filters.compliance)

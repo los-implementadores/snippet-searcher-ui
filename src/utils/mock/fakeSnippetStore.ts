@@ -6,6 +6,9 @@ import {TestCaseResult} from "../queries.tsx";
 import {FileType} from "../../types/FileType.ts";
 import {Rule} from "../../types/Rule.ts";
 
+/** The logged-in user when the UI runs with `VITE_USE_MOCKS=true`: there is no Auth0 login. */
+export const FAKE_USER_ID = 'auth0|fake-user'
+
 const INITIAL_SNIPPETS: Snippet[] = [
   {
     id: '9af91631-cdfc-4341-9b8e-3694e5cb3672',
@@ -13,6 +16,7 @@ const INITIAL_SNIPPETS: Snippet[] = [
     content: 'let a : number = 5;\nlet b : number = 5;\n\nprintln(a + b);',
     compliance: 'pending',
     author: 'John Doe',
+    ownerId: FAKE_USER_ID,
     language: 'printscript',
     extension: 'prs'
   },
@@ -22,6 +26,7 @@ const INITIAL_SNIPPETS: Snippet[] = [
     content: 'let a : number = 5;\nlet b : number = 5;\n\nprintln(a + b);',
     compliance: 'not-compliant',
     author: 'John Doe',
+    ownerId: FAKE_USER_ID,
     language: 'printscript',
     extension: 'prs'
   },
@@ -31,6 +36,18 @@ const INITIAL_SNIPPETS: Snippet[] = [
     content: 'let a : number = 5;\nlet b : number = 5;\n\nprintln(a + b);',
     compliance: 'compliant',
     author: 'John Doe',
+    ownerId: FAKE_USER_ID,
+    language: 'printscript',
+    extension: 'prs'
+  },
+  {
+    // Someone else's, shared with the fake user: it shows what a collaborator can do.
+    id: '0d1c8f3e-5b7a-4f2e-9c61-2a8e4b9d7f10',
+    name: 'Shared Snippet',
+    content: 'let name : string = "Jane";\nprintln(name);',
+    compliance: 'compliant',
+    author: 'Jane Doe',
+    ownerId: 'auth0|jane-doe',
     language: 'printscript',
     extension: 'prs'
   }
@@ -185,6 +202,7 @@ export class FakeSnippetStore {
       id,
       compliance: 'compliant' as ComplianceEnum,
       author: 'yo',
+      ownerId: FAKE_USER_ID,
       ...createSnippet
     }
     this.snippetMap.set(id, newSnippet)

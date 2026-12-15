@@ -185,6 +185,19 @@ The adapter is `src/utils/api/realSnippetOperations.ts` (it implements `SnippetO
 | share | `POST /api/permissions/shares`, then `GET /api/snippets/{id}` | permissions, snippets |
 | run a snippet, typing its inputs (US 10) | WebSocket `/api/snippets/{id}/run` (`src/utils/api/interactiveRun.ts`) | snippets, which runs it in printscript |
 
+Only a snippet's owner sees Share, Save changes, Delete and the controls to add, change or remove its
+tests. The users it was shared with can read it, run it and run its tests; snippets answers `403` to
+the rest. The UI compares the snippet's `ownerId` with the `sub` of the logged-in Auth0 user
+(`src/utils/currentUser.ts`).
+
+The tests modal explicitly explains read-only access on shared snippets; collaborators can still
+run existing tests. Loading failures appear as errors instead of leaving an empty modal.
+
+Ownership controls have a separate Cypress suite using the in-memory fixtures (no real accounts or
+data). Start `VITE_USE_MOCKS=true npm run dev -- --host 127.0.0.1 --port 5174`, then run
+`npx cypress run --config-file cypress.permissions.config.ts`. It checks shared test execution,
+read-only messaging, empty shared test lists and creating tests as the owner.
+
 The interactive run (Run button in the snippet's detail) runs the **saved** version. A browser cannot
 send `Authorization` when opening a WebSocket, so the token goes in the first message
 (`{"type": "auth", "token": ...}`); then the snippet's output arrives line by line and the input box
@@ -204,7 +217,8 @@ Without `VITE_AUTH0_AUDIENCE` Auth0 hands out an opaque token and every service 
 
 To run `npm run dev` against a deployed environment, set
 `VITE_API_PROXY_TARGET=https://<domain>`: the dev server forwards `/api` there, WebSockets included. To work without
-backend or login, set `VITE_USE_MOCKS=true` (in-memory fake operations).
+backend or login, set `VITE_USE_MOCKS=true` (in-memory fake operations). There, "Shared Snippet" is
+someone else's, shared with you: it shows what a collaborator can do.
 
 If you get 401 loop when getting token:
 * Change application type in Auth0 to "Regular Web Application"

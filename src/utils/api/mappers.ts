@@ -48,6 +48,7 @@ export const toSnippet = (
   extension: extensionOf(languages, snippet.language),
   compliance: toCompliance(snippet.compliance),
   author: snippet.ownerId,
+  ownerId: snippet.ownerId,
   version: snippet.version,
   description: snippet.description ?? undefined,
   lintViolations: "lintViolations" in snippet
